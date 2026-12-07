@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>学习通助手设置</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body data-xxt-theme="light">
+  <div class="container">
+    <header class="popup-header">
+      <h1>学习通助手设置</h1>
+      <small id="appVersion" class="version-badge">v1.2.32</small>
+    </header>
+
+    <select id="provider" class="visually-hidden" aria-label="服务方式">
+      <option value="api">API 接口</option>
+      <option value="chatgpt">ChatGPT 订阅</option>
+    </select>
+    <div class="segmented-control" role="tablist" aria-label="切换答题服务">
+      <button type="button" class="seg-btn" data-provider-tab="api">API 接口</button>
+      <button type="button" class="seg-btn" data-provider-tab="chatgpt">ChatGPT 订阅</button>
+    </div>
+
+    <section id="apiSettings" class="card-section">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="apiPlatform">API 平台</label>
+          <select id="apiPlatform"><option value="custom">自定义</option></select>
+        </div>
+        <div class="form-group">
+          <label for="apiKey">API Key</label>
+          <input type="password" id="apiKey" placeholder="填写平台 Key" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+      <p class="hint" id="apiPlatformHint">选择平台后填写该平台的 API Key；元宝相关模型请选择腾讯混元，或腾讯云 TokenHub。</p>
+
+      <div class="form-group">
+        <div class="label-row">
+          <label for="modelInput">模型</label>
+          <button id="loadApiModels" type="button" class="link-btn">获取模型列表</button>
+        </div>
+        <div class="model-wrapper">
+          <input type="text" id="modelInput" placeholder="输入模型 ID">
+          <select id="modelPreset">
+            <option value="">常用模型</option>
+            <option value="glm-4.7-flash">glm-4.7-flash</option>
+            <option value="qwen-plus">qwen-plus</option>
+            <option value="qwen-turbo">qwen-turbo</option>
+            <option value="qwen-max">qwen-max</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group" id="apiProtocolGroup">
+        <label for="apiProtocol">接口格式</label>
+        <select id="apiProtocol">
+          <option value="chat">OpenAI 兼容对话</option>
+          <option value="responses">OpenAI Responses</option>
+          <option value="anthropic">Claude Messages</option>
+          <option value="gemini">Gemini 原生接口</option>
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="apiMaxTokens">最大输出长度 (token)</label>
+          <input type="number" id="apiMaxTokens" value="1000" min="128" max="32768" step="1">
+        </div>
+        <div class="form-group">
+          <label for="baseUrl">API 地址</label>
+          <input type="text" id="baseUrl" placeholder="https://open.bigmodel.cn/api/paas/v4">
+        </div>
+      </div>
+      <p class="hint">切换平台分别保留配置；若思考模型无正文或答案截断，可调大输出长度。</p>
+    </section>
+
+    <section id="chatgptSettings" class="card-section" hidden>
+      <p class="hint">本机连接会按需自动启动，登录过期时再重新授权即可。</p>
+      <button id="chatgptLogin" type="button" class="chatgpt-login">登录 ChatGPT</button>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="chatgptAccount">ChatGPT 账号</label>
+          <select id="chatgptAccount"><option value="">请先登录</option></select>
+        </div>
+        <div class="form-group">
+          <label for="chatgptModel">订阅可用模型</label>
+          <select id="chatgptModel"><option value="">连接后加载</option></select>
+        </div>
+      </div>
+      <div class="button-grid-4">
+        <button id="chatgptRefresh" type="button">刷新连接</button>
+        <button id="chatgptAdd" type="button">添加账号</button>
+        <button id="chatgptUsage" type="button">订阅用量</button>
+        <button id="chatgptLogout" type="button" class="btn-danger-text">退出账号</button>
+      </div>
+      <p id="chatgptStatus" class="status-note" role="status">尚未检查连接</p>
+    </section>
+
+    <section class="card-section compact-section">
+      <div class="label-row">
+        <span class="section-label">界面配色（三端同步）</span>
+        <span id="uiThemeHint" class="mini-hint">随系统自动切浅色/暗夜</span>
+      </div>
+      <div id="uiThemePicker" class="theme-segmented" role="radiogroup" aria-label="选择界面配色">
+        <button type="button" class="theme-opt" data-theme-mode="auto">◐ 跟随系统</button>
+        <button type="button" class="theme-opt" data-theme-mode="light">☀ 浅色</button>
+        <button type="button" class="theme-opt" data-theme-mode="paper">✿ 暖纸</button>
+        <button type="button" class="theme-opt" data-theme-mode="dark">☾ 暗夜</button>
+      </div>
+    </section>
+
+    <section class="card-section compact-section">
+      <label class="switch-row">
+        <div>
+          <span class="switch-title">整页批量搜题</span>
+          <p class="mini-hint">先扫描整页再合并发送并按题号填答；关闭后逐题请求</p>
+        </div>
+        <input type="checkbox" id="fastMode" checked>
+      </label>
+      <div class="form-group delay-group" id="delayGroup" hidden>
+        <div class="label-row">
+          <label for="delay">逐题间隔</label>
+          <span class="mono-val"><span id="delayValue">3.0</span>s</span>
+        </div>
+        <input type="range" id="delay" min="300" max="3000" step="100" value="3000">
+      </div>
+    </section>
+
+    <div class="primary-actions">
+      <button id="save" type="button">保存设置</button>
+      <button id="testConnection" type="button">测试连接</button>
+    </div>
+    <div id="status" role="status"></div>
+
+    <footer class="popup-footer">
+      <span class="footer-note">配置与凭证仅保存在本机，交卷由你确认</span>
+      <button id="openDemo" type="button" class="link-btn">本地试跑页 ↗</button>
+    </footer>
+  </div>
+  <script src="../api-providers.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

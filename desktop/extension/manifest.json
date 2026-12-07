@@ -1,0 +1,146 @@
+{
+  "manifest_version": 3,
+  "name": "学习通搜题助手（API / ChatGPT订阅）",
+  "version": "1.2.32",
+  "description": "支持题干与选项原图、主流模型 API、ChatGPT 订阅及答案纠正",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://mooc1.chaoxing.com/*",
+    "https://mooc1-1.chaoxing.com/*",
+    "https://mooc1-2.chaoxing.com/*",
+    "https://dashscope.aliyuncs.com/*",
+    "https://open.bigmodel.cn/*",
+    "http://127.0.0.1/*",
+    "https://p.ananas.chaoxing.com/*",
+    "https://mooc1-api.chaoxing.com/ananas/latex/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*",
+        "https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*",
+        "https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*"
+      ],
+      "js": ["homework-editor-bridge.js"],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*",
+        "https://mooc1-1.chaoxing.com/exam-ans/mooc2/exam/preview*",
+        "https://mooc1-2.chaoxing.com/exam-ans/mooc2/exam/preview*"
+      ],
+      "js": [
+        "exam-save-bridge.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*",
+        "https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*",
+        "https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*",
+        "https://mooc1.chaoxing.com/mycourse/studentstudy*",
+        "https://mooc1-1.chaoxing.com/mycourse/studentstudy*",
+        "https://mooc1-2.chaoxing.com/mycourse/studentstudy*",
+        "https://mooc1.chaoxing.com/work/dojoing*",
+        "https://mooc1-1.chaoxing.com/work/dojoing*",
+        "https://mooc1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*",
+        "https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*",
+        "https://mooc1.chaoxing.com/mooc-ans/work/doHomeWorkNew*",
+        "https://mooc1-1.chaoxing.com/mooc-ans/work/doHomeWorkNew*",
+        "https://mooc1-2.chaoxing.com/mooc-ans/work/doHomeWorkNew*",
+        "https://mooc1.chaoxing.com/ananas/modules/work/*"
+      ],
+      "js": [
+        "lib/html2canvas.min.js",
+        "lib/tesseract.min.js",
+        "ocr.js",
+        "homework.js",
+        "answer-corrections.js",
+        "api-providers.js",
+        "vision.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*",
+        "https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionTestStartNew*",
+        "https://mooc1.chaoxing.com/exam/dojoing*",
+        "https://mooc1-1.chaoxing.com/exam/dojoing*",
+        "https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*",
+        "https://mooc1-1.chaoxing.com/exam-ans/mooc2/exam/preview*",
+        "https://mooc1-2.chaoxing.com/exam-ans/mooc2/exam/preview*"
+      ],
+      "js": [
+        "lib/html2canvas.min.js",
+        "lib/tesseract.min.js",
+        "ocr.js",
+        "exam.js",
+        "answer-corrections.js",
+        "api-providers.js",
+        "vision.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*",
+        "https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*",
+        "https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*"
+      ],
+      "js": [
+        "answer-corrections.js",
+        "vision.js",
+        "published-answers.js",
+        "corrections-page.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "version_name": "1.2.32 三端界面重设计与四套主题切换",
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ]
+}

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <queries>
+        <package android:name="com.chaoxing.mobile" />
+        <package android:name="com.microsoft.emmx" />
+    </queries>
+    <application android:name=".StudyApp" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false"
+        android:dataExtractionRules="@xml/data_extraction_rules" android:supportsRtl="true">
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+        <activity android:name=".LibraryActivity" android:exported="false" />
+        <activity android:name=".RuntimePanelActivity" android:exported="false" />
+        <activity android:name=".DemoActivity" android:exported="false" />
+        <service android:name=".StudyService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/study_accessibility" />
+        </service>
+        <service android:name=".AuthService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <service android:name=".BrowserBridgeService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started loopback connection for the paired Edge extension, with a visible stop control. It accepts requests only on this phone and forwards user-initiated model requests using the selected ChatGPT account." />
+        </service>
+        <service android:name=".WorkService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="true">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-initiated, visible accessibility-assisted reading, local OCR and verified answer entry in the current LearningApp page. Active only during the current user-started task, with a Stop notification action. Only the explicitly started single-question mode may navigate to the next question after verification. No background polling, automatic task restart or submission. Immediate UI access cannot be deferred to scheduled background jobs." />
+        </service>
+    </application>
+</manifest>

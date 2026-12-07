@@ -1,0 +1,40 @@
+# Secrets, signing keys & local credentials (NEVER commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.enc
+*.dpapi
+signing.properties
+local.properties
+.env
+.env.*
+desktop/bridge/data/
+desktop/bridge/cn.chaoxing_qa.bridge_launcher.json
+desktop/bridge/*.exe
+
+# Android / Gradle build outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+*.iml
+*.hprof
+
+# Node & test artifacts
+node_modules/
+.pnpm-store/
+*.log
+*.tmp
+
+# Release binaries (upload via GitHub Releases instead of git history)
+*.apk
+*.aab
+*.zip
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/

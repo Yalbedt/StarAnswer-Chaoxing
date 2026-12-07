@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+android {
+    namespace 'cn.local.studyhelper'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'cn.local.studyhelper'
+        minSdk 30
+        targetSdk 35
+        versionCode 25
+        versionName '0.3.6-preview'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    def privateSigning = new Properties()
+    def signingPath = System.getenv('STARANSWER_SIGNING_PROPS')
+    def signingFile = signingPath ? file(signingPath) : rootProject.file('signing.properties')
+    if (signingFile.exists()) { signingFile.withInputStream { privateSigning.load(it) } }
+    signingConfigs {
+        localRelease {
+            if (!privateSigning.isEmpty()) {
+                storeFile signingFile.parentFile.toPath().resolve(privateSigning['storeFile']).toFile()
+                storePassword privateSigning['storePassword']
+                keyAlias privateSigning['keyAlias']
+                keyPassword privateSigning['keyPassword']
+            }
+        }
+    }
+    buildTypes { release { minifyEnabled false; if (!privateSigning.isEmpty()) signingConfig signingConfigs.localRelease } }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+dependencies {
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pure-white status bar & notification silhouette for 星答 -->
+    <group
+        android:scaleX="0.032"
+        android:scaleY="0.032"
+        android:translateX="-4.45"
+        android:translateY="-4.67">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M328,258 H696 C762,258 816,312 816,378 V588 C816,654 762,708 696,708 H466 C444,708 424,716 408,730 L344,778 C326,792 302,776 308,754 L324,700 C260,684 212,626 212,556 V378 C212,312 266,258 328,258 Z M490,338 C506,428 560,482 650,498 C560,514 506,568 490,658 C474,568 420,514 330,498 C420,482 474,428 490,338 Z M644,328 C651,364 672,385 708,392 C672,399 651,420 644,456 C637,420 616,399 580,392 C616,385 637,364 644,328 Z" />
+    </group>
+</vector>

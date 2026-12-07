@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">星答</string>
+    <string name="accessibility_description">在你主动点击助手浮窗时，读取学习通当前题目，并按你选择的答案点选或填写。开启逐题模式后，核对本题填写再进入下一题，可随时停止。题目会发送给你配置的模型服务。仅适配学习通，不读取其他应用，不提交或交卷。</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#2563EB</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#F6F8FC</item>
+        <item name="android:navigationBarColor">#F6F8FC</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

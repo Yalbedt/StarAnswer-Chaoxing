@@ -1,0 +1,90 @@
+package cn.local.studyhelper;
+
+import java.util.*;
+
+/** Timing, screenshot-throttle and state-reuse policy for fast, verified sequential solving. */
+public final class SequentialPacing {
+    public static final long SCREENSHOT_MIN_INTERVAL_MS = 1050L;
+    public static final int SCREENSHOT_MAX_RETRIES = 3;
+    public static final long SCREENSHOT_RETRY_DELAY_MS = 550L;
+
+    public static final long NEXT_START_DELAY_MS = 40L;
+    public static final long NEXT_FIRST_POLL_DELAY_MS = 140L;
+    public static final long NEXT_POLL_INTERVAL_MS = 120L;
+    public static final int NEXT_POLL_MAX_ATTEMPTS = 70;
+    public static final int NEXT_NATIVE_RETRY_ATTEMPTS = 3;
+    public static final int OCR_GRACE_POLLS = 6;
+
+    public static final long OPTION_MULTI_TAP_GAP_MS = 90L;
+    public static final long OPTION_VERIFY_DELAY_NATIVE_MS = 160L;
+    public static final long OPTION_VERIFY_DELAY_BATCH_MS = 350L;
+    public static final long OPTION_VERIFY_RECHECK_MS = 220L;
+    public static final long TAP_GESTURE_DURATION_MS = 50L;
+    public static final long SCROLL_GESTURE_DURATION_MS = 260L;
+    public static final long SCROLL_SETTLE_INTERVAL_MS = 200L;
+
+    private static volatile long lastScreenshotSuccessAtMs = 0L;
+
+    public static void recordScreenshotSuccess(long nowMs) {
+        if (nowMs > 0L) lastScreenshotSuccessAtMs = nowMs;
+    }
+
+    public static long remainingScreenshotDelayMs(long nowMs) {
+        return remainingScreenshotDelayMs(nowMs, lastScreenshotSuccessAtMs);
+    }
+
+    public static long remainingScreenshotDelayMs(long nowMs, long lastSuccessAtMs) {
+        if (lastSuccessAtMs <= 0L || nowMs < lastSuccessAtMs) return 0L;
+        long elapsed = nowMs - lastSuccessAtMs;
+        return elapsed >= SCREENSHOT_MIN_INTERVAL_MS ? 0L : (SCREENSHOT_MIN_INTERVAL_MS - elapsed);
+    }
+
+    public static boolean shouldTriggerOcrOnMissingNative(int missingNativeStreak) {
+        return missingNativeStreak >= OCR_GRACE_POLLS;
+    }
+
+    public static boolean shouldFallbackToNextTap(boolean usedNativeClick, boolean retriedTap, int attempts) {
+        return usedNativeClick && !retriedTap && attempts >= NEXT_NATIVE_RETRY_ATTEMPTS;
+    }
+
+    public static boolean canReuseInitialStates(
+            boolean sequential,
+            boolean nativeViewportMode,
+            int attempts,
+            long questionEpoch,
+            long cachedEpoch,
+            String currentSnapshot,
+            String cachedSnapshot,
+            List<Boolean> cachedStates,
+            int optionCount,
+            List<Boolean> liveNativeStates) {
+        if (!sequential || !nativeViewportMode || attempts != 0) return false;
+        if (questionEpoch <= 0L || questionEpoch != cachedEpoch) return false;
+        if (currentSnapshot == null || !currentSnapshot.equals(cachedSnapshot)) return false;
+        if (cachedStates == null || cachedStates.size() != optionCount || cachedStates.contains(null)) return false;
+        if (liveNativeStates != null) {
+            if (liveNativeStates.size() != optionCount) return false;
+            for (int i = 0; i < optionCount; i++) {
+                Boolean nativeState = liveNativeStates.get(i);
+                if (nativeState != null && !nativeState.equals(cachedStates.get(i))) return false;
+            }
+        }
+        return true;
+    }
+
+    public static List<Integer> plannedClicks(String questionType, List<Boolean> states, String answer) {
+        List<Integer> targets = new ArrayList<>();
+        if (states == null || answer == null) return targets;
+        boolean multiple = "多选题".equals(questionType);
+        for (int i = 0; i < states.size(); i++) {
+            boolean wanted = answer.indexOf((char) ('A' + i)) >= 0;
+            if (Boolean.valueOf(wanted).equals(states.get(i))) continue;
+            if (!multiple && !wanted) continue;
+            targets.add(i);
+            if (!multiple) break;
+        }
+        return targets;
+    }
+
+    private SequentialPacing() {}
+}
