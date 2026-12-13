@@ -12,6 +12,25 @@ public final class OcrBinding {
         if(latin<12||!numbers(nativeText).equals(numbers(ocrText)))return false;
         return lettersAndDigits(nativeText).equals(lettersAndDigits(ocrText));
     }
+    // Only for a single native question whose option rows were independently matched by bounds.
+    static boolean matchesPrintedChineseStem(String nativeText, String ocrText) {
+        String nativeStem = Normalizer.normalize(nativeText, Normalizer.Form.NFKC).replaceAll("[，,。？！?!、\\s]", "");
+        String printedStem = Normalizer.normalize(ocrText, Normalizer.Form.NFKC).replaceAll("[，,。？！?!、\\s]", "");
+        if (printedStem.length() < 16 || nativeStem.codePoints().filter(cp -> Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN).count() < 16)
+            return false;
+        int difference = nativeStem.length() - printedStem.length();
+        if (difference < 0 || difference > 1) return false;
+        String modifiers = "不无非是否未最忌勿禁";
+        for (int i = 0; i < printedStem.length(); i++) {
+            char actual = nativeStem.charAt(i), printed = printedStem.charAt(i);
+            if (actual == printed) continue;
+            if (Character.UnicodeScript.of(actual) != Character.UnicodeScript.HAN || Character.UnicodeScript.of(printed) != Character.UnicodeScript.HAN) return false;
+            if (modifiers.indexOf(actual) >= 0 || modifiers.indexOf(printed) >= 0 || ++difference > 2)
+                return false;
+        }
+        return nativeStem.length() == printedStem.length()
+                || "的是".indexOf(nativeStem.charAt(nativeStem.length() - 1)) >= 0;
+    }
     private static List<String> numbers(String text){List<String> out=new ArrayList<>();java.util.regex.Matcher m=java.util.regex.Pattern.compile("[0-9]+(?:[.,:/−-][0-9]+)*").matcher(text);while(m.find())out.add(m.group());return out;}
     private static String lettersAndDigits(String text){StringBuilder out=new StringBuilder();for(int at=0;at<text.length();){int cp=text.codePointAt(at);at+=Character.charCount(cp);if(Character.isLetterOrDigit(cp))out.appendCodePoint(Character.toLowerCase(cp));}return out.toString();}
     private static boolean damaged(String text){

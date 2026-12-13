@@ -6,6 +6,11 @@ import java.util.regex.*;
 public final class QuestionParser {
     private static final Map<String,String> TYPES=new LinkedHashMap<>();
     private static final Pattern HEADER;
+
+    static final class IncompleteText extends Exception {
+        IncompleteText(String message) { super(message); }
+    }
+
     static {
         for(String name:Arrays.asList("单项选择题","单项选择","单选题"))TYPES.put(name,"单选题");
         for(String name:Arrays.asList("不定项选择题","多项选择题","多项选择","多选题"))TYPES.put(name,"多选题");
@@ -13,13 +18,15 @@ public final class QuestionParser {
         TYPES.put("填空题","填空题");
         for(String name:Arrays.asList("简答题","论述题","问答题","计算题","解答题","证明题","翻译题","名词解释题","名词解释","作文题","写作题"))TYPES.put(name,"简答题");
         List<String> names=new ArrayList<>();for(String name:TYPES.keySet())names.add(Pattern.quote(name));
+        names.add("单选"); names.add("多选");
+        TYPES.put("单选","单选题"); TYPES.put("多选","多选题");
         HEADER=Pattern.compile("^\\s*(?:(?:第\\s*)?\\p{Nd}+\\s*(?:[.、．]|题)?\\s*)?[（(【\\[]?\\s*("+String.join("|",names)+")(?:\\s*[,，]?\\s*\\p{Nd}+(?:[.．]\\p{Nd}+)?\\s*分(?=[\\s）)】\\]:：]|$))?(?:\\s*[）)】\\]]\\s*|(?=\\s|[:：（(]|$))\\s*[:：]?\\s*");
     }
     private static Matcher header(String text){return HEADER.matcher((text==null?"":text).replace('\u00a0',' ').replace('\u3000',' '));}
     /** Share heading recognition with native tree discovery; do not limit long passages to 180 characters. */
     public static boolean isHeading(String text){return header(text).find();}
     public static String headingType(String text){Matcher m=header(text);return m.find()?TYPES.get(m.group(1)):null;}
-    public static String canonicalType(String type){return TYPES.get(java.text.Normalizer.normalize(type==null?"":type.trim(),java.text.Normalizer.Form.NFKC));}
+    public static String canonicalType(String type){if ("单选".equals(type)||"多选".equals(type))return null;return TYPES.get(java.text.Normalizer.normalize(type==null?"":type.trim(),java.text.Normalizer.Form.NFKC));}
     /** OCR may identify the heading even when a formula cannot be transcribed as text. */
     public static String visualHeading(List<Line> raw) throws Exception {
         String type=null;int count=0;
@@ -60,7 +67,7 @@ public final class QuestionParser {
         int start=-1,headers=0;String type="";
         for(int i=0;i<texts.size();i++){Matcher m=header(texts.get(i));if(m.find()){headers++;if(start<0){start=i;type=TYPES.get(m.group(1));}}}
         if(headers>1)throw new Exception("当前显示了多道题，请只显示一道完整题目后再试。");
-        if(start<0)throw new Exception("没有识别到题型，请完整显示题目；也可导入截图并手动核对。");
+        if(start<0)throw new IncompleteText("没有识别到题型，请完整显示题目；也可导入截图并手动核对。");
         boolean choiceType="单选题".equals(type)||"多选题".equals(type)||"判断题".equals(type);
         List<String> stem=new ArrayList<>(),options=new ArrayList<>();StringBuilder current=null;int nextLetter=0;
         for(int i=start;i<texts.size();i++){
@@ -74,16 +81,16 @@ public final class QuestionParser {
             if(type.equals("判断题") && Question.truthValue(t)!=null){if(current!=null){if(current.length()>0)current.append(' ');current.append(t);}else options.add(t);continue;}
             String letter=choiceType?optionLetter(t):null;
             if(letter!=null){
-                int index=letter.charAt(0)-'A';if(index!=nextLetter)throw new Exception("选项不完整或顺序不清，请完整显示选项。");
+                int index=letter.charAt(0)-'A';if(index!=nextLetter)throw new IncompleteText("选项不完整或顺序不清，请完整显示选项。");
                 if(current!=null)options.add(Question.clean(current.toString()));current=new StringBuilder(optionBody(t));nextLetter++;continue;
             }
             if(current!=null){if(current.length()>0)current.append(' ');current.append(t);}
             else {if(i==start){Matcher m=header(t);if(m.find())t=t.substring(m.end());t=t.replaceFirst("^\\s*[（(]共[^）)]*题[^）)]*[）)]", "").replaceFirst("^\\s*[（(][0-9.]+\\s*分[）)]", "").trim();}if(!t.isEmpty())stem.add(t);}
         }
         if(current!=null)options.add(Question.clean(current.toString()));
-        String title=Question.clean(String.join(" ",stem));if(title.length()<2)throw new Exception("题干不完整，请重新识别。");
+        String title=Question.clean(String.join(" ",stem));if(title.length()<2)throw new IncompleteText("题干不完整，请重新识别。");
         Question q=new Question(title,type,options,type.equals("填空题")?inputs:0);
-        if(q.choice() && (options.size()<2||options.size()>8||options.stream().anyMatch(String::isEmpty)))throw new Exception("选项没有完整识别，未请求模型或填答。");
+        if(q.choice() && (options.size()<2||options.size()>8||options.stream().anyMatch(String::isEmpty)))throw new IncompleteText("选项没有完整识别，未请求模型或填答。");
         if(requireInputs && !q.choice() && inputs==0)throw new Exception("当前页面未提供可填写的输入框，请在正式答题页识别。");
         return q;
     }

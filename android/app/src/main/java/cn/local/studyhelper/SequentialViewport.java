@@ -115,7 +115,15 @@ public final class SequentialViewport {
                             for(Map.Entry<Integer,Rect> entry:plan.regions.entrySet()){Bitmap portion=null;try{portion=WindowScreenshot.crop(whole,capturedBounds,entry.getValue());Bitmap software=portion.copy(Bitmap.Config.ARGB_8888,false);if(software==null)throw new Exception("选项截图无法读取。");crops.put(entry.getKey(),software);}finally{if(portion!=null&&portion!=whole&&!portion.isRecycled())portion.recycle();}}
                         }catch(Exception error){failure=error;}catch(OutOfMemoryError error){failure=new Exception("截图内存不足，已停止本题操作，请稍后重试。");}finally{if(whole!=null&&!whole.isRecycled())whole.recycle();buffer.close();}
                         try{if(!op.live())return;if(failure!=null){retryLayout(op,failure,()->read(op,states,done));return;}Map<Integer,Boolean> found=new HashMap<>();
-                            for(Map.Entry<Integer,Bitmap> entry:crops.entrySet()){Bitmap crop=entry.getValue();int[] pixels=new int[crop.getWidth()*crop.getHeight()];crop.getPixels(pixels,0,crop.getWidth(),0,0,crop.getWidth(),crop.getHeight());Boolean state=ChoiceVisualState.classify(pixels,crop.getWidth(),crop.getHeight());if(state==null)throw new Exception("当前选项样式无法可靠核对，请人工确认。");found.put(entry.getKey(),state);crop.recycle();}
+                            for(Map.Entry<Integer,Bitmap> entry:crops.entrySet()){Bitmap crop=entry.getValue();int[] pixels=new int[crop.getWidth()*crop.getHeight()];crop.getPixels(pixels,0,crop.getWidth(),0,0,crop.getWidth(),crop.getHeight());Rect row=plan.regions.get(entry.getKey());
+                                Rect marker=initial.frame.optionMarker(entry.getKey());
+                                Boolean state=null;
+                                if(marker!=null && row.contains(marker) && marker.width()==marker.height()){
+                                    state=ChoiceVisualState.circleAt(pixels,crop.getWidth(),crop.getHeight(),
+                                            marker.left-row.left,marker.top-row.top,marker.width());
+                                }
+                                if(state==null)state=ChoiceVisualState.classify(pixels,crop.getWidth(),crop.getHeight());
+                               if(state==null)throw new Exception("当前选项样式无法可靠核对，请人工确认。");found.put(entry.getKey(),state);crop.recycle();}
                             Viewport accepted=unchanged(op,plan);
                             if(!capturedBounds.equals(WindowScreenshot.bounds(accepted.root,plan.width,plan.height,windowCapture)))throw new LayoutChanged();
                             for(Map.Entry<Integer,Boolean> entry:found.entrySet())states.set(entry.getKey(),entry.getValue());updateNativeStates(accepted,states);if(finishIfComplete(op,states,done))return;op.visibility(false);later(op,120,()->read(op,states,done));

@@ -18,6 +18,28 @@ public final class ChoiceVisualState {
         if(edgeTotal<100)return null;
         if(edgeBlue>=30&&edgeBlue*1.0/edgeTotal>=0.05&&textBlue>=8)return true;
         if(edgeBlue==0&&textBlue==0&&edgeGray>=30&&edgeGray*1.0/edgeTotal>=0.05&&textDark>=8&&inside>0&&white*1.0/inside>0.7)return false;
+        return circle(pixels,width,height);
+    }
+    // The native letter occupies a square at the left of the option row.
+    private static Boolean circle(int[] pixels,int width,int height){
+        int size=Math.min(height,width/3);
+        return circleAt(pixels,width,height,0,0,size);
+    }
+    static Boolean circleAt(int[] pixels,int width,int height,int left,int top,int size){
+        if(size<40 || left<0 || top<0 || size>width-left || size>height-top || pixels.length!=width*height)return null;
+        double radius=size/2.0;
+        int rim=0,fill=0,white=0,total=0,quadrants=0;
+        for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+            double dx=(x+0.5-radius)/radius,dy=(y+0.5-radius)/radius;
+            double d=dx*dx+dy*dy;
+            int p=pixels[(top+y)*width+left+x],r=(p>>16)&255,g=(p>>8)&255,b=p&255;
+            boolean ink=b-r>35 && b>=g && g-r>12;
+            if(d>.78 && d<1.06 && ink){rim++;quadrants|=1<<((x>=radius?1:0)+(y>=radius?2:0));}
+            if(d<.58){total++;if(ink)fill++;if(r>235&&g>235&&b>235)white++;}
+        }
+        if(quadrants!=15||rim<size||total==0)return null;
+        if(fill>total*.70 && white>total*.01)return true;
+        if(white>total*.75 && fill>total*.005 && fill<total*.22)return false;
         return null;
     }
     private ChoiceVisualState(){}

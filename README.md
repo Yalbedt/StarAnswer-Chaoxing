@@ -44,7 +44,7 @@
 
 支持在**官方学习通 App** 中逐题自动识别、点选、回读核对并翻页（已针对 Android 14/15/16 做零闪烁与多级提速优化）。
 
-1. 从 **Releases** 下载并安装 `StarAnswer-Android-v0.3.6-arm64.apk`。
+1. 从 **Releases** 下载并安装 `StarAnswer-Android-v0.3.10-arm64.apk`。
 2. 打开「星答」，切到底部 **「模型」** 页：
    - 选择 17 家 API 平台之一填写 API Key 与模型并保存；或
    - 切换 **「ChatGPT 订阅」** 直接在手机上登录并读取可用模型。
@@ -131,7 +131,7 @@ node --check userscripts/chaoxing-ios.user.js
 
 ```bash
 cd android
-# 运行全部单元测试（243 项）与 Debug 构建
+# 运行全部单元测试（248 项）与 Debug 构建
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 

@@ -5,6 +5,21 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class OcrBindingTest {
+    @Test public void croppedChineseStemUsesTheNativeTextForTheMatchedRows() {
+        String stem = "房性期前收缩心电图特征中，下列描述正确的是";
+        assertTrue(OcrBinding.matchesPrintedChineseStem(stem, "房性期前收编心电图特征中,下列描述正确的"));
+        assertFalse(OcrBinding.matchesPrintedChineseStem(stem, "房性期前收缩心电图特征中，下列描述不确的是"));
+        assertFalse(OcrBinding.matchesPrintedChineseStem(stem, "房性期前收缩"));
+        assertFalse(OcrBinding.matchesPrintedChineseStem(stem, "室性心动过速心电图特征中，下列描述正确的是"));
+    }
+    @Test public void numberedShortHeadingAndClinicalStem() {
+        assertEquals("单选题", QuestionParser.headingType("5.单选"));
+        assertNull(QuestionParser.headingType("单选药物"));
+        String stem = "王女士，32岁，胸闷反复发作，室间隔与左心室后壁厚度为1.7:1，诊断为肥厚型心肌病（梗阻性）";
+        String printed = stem.replace("（梗阻性）", "(模阻性)");
+        assertTrue(OcrBinding.matchesPrintedChineseStem(stem, printed));
+        assertFalse(OcrBinding.matchesPrintedChineseStem(stem, printed.replace("1.7", "1.1")));
+    }
     interface Checked {void run() throws Exception;}
     static void rejects(Checked action) throws Exception {try{action.run();fail("Expected rejection");}catch(AssertionError error){throw error;}catch(Exception expected){}}
     static Question nativeChoice(){return new Question("\ue001\ue002\ue003","单选题",Arrays.asList("\ue010","\ue011","\ue012","\ue013","\ue014"),0);}

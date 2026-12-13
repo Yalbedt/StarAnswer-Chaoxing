@@ -80,6 +80,22 @@ public class BatchPageParserTest {
         assertNotEquals(first.snapshot(),second.snapshot());
     }
 
+    @Test public void aVisibleHeadingWithMissingStemOrOptionsCanFallBackToOcr() throws Exception {
+        assertThrows(QuestionParser.IncompleteText.class,
+                () -> QuestionParser.parse(logical("1.（单选题）", "A. 甲", "B. 乙", "下一题")));
+        assertThrows(QuestionParser.IncompleteText.class,
+                () -> QuestionParser.parse(logical("1.（单选题）", "请选择一项。", "A. 甲", "B", "下一题")));
+    }
+
+    @Test public void multipleQuestionsAndPublishedAnswersAreNotMissingText() {
+        Exception multiple = assertThrows(Exception.class, () -> QuestionParser.parse(logical(
+                "单选题", "请选择一项。", "A. 甲", "B. 乙", "判断题", "下一题")));
+        Exception review = assertThrows(Exception.class, () -> QuestionParser.parse(logical(
+                "单选题", "请选择一项。", "A. 甲", "B. 乙", "正确答案：A")));
+        assertFalse(multiple instanceof QuestionParser.IncompleteText);
+        assertFalse(review instanceof QuestionParser.IncompleteText);
+    }
+
     @Test public void concatenatedQuestionContainersAreRejected() throws Exception {
         rejects("单选题","第一道独立题。","A","甲","B","乙",
                 "单选题","第二道独立题。","A","丙","B","丁");

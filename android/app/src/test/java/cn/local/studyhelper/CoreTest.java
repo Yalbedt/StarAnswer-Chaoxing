@@ -52,6 +52,20 @@ public class CoreTest {
     @Test public void nativeLibraryFailureIsReportedWithoutClosingService() throws Exception {Memory s=new Memory();s.change(r->r.put("accessibilityConsent",true));ServiceBootstrap startup=new ServiceBootstrap();assertFalse(startup.start(s,()->{throw new UnsatisfiedLinkError("synthetic native failure");}));assertEquals(ServiceBootstrap.State.STARTUP_ERROR,startup.state());assertFalse(startup.detail().contains("synthetic native failure"));assertTrue(startup.start(s,()->{}));}
     static int[] optionPixels(boolean selected){int w=400,h=100;int[] p=new int[w*h];Arrays.fill(p,selected?0xfff2fbff:0xffffffff);int border=selected?0xff0099ff:0xffeeeeee;for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x<2||x>=w-2||y<2||y>=h-2)p[y*w+x]=border;for(int y=35;y<65;y++)for(int x=20;x<30;x++)p[y*w+x]=selected?0xff0099ff:0xff333333;return p;}
     @Test public void strictVisualStateDistinguishesSelectedAndUnselected(){assertEquals(Boolean.TRUE,ChoiceVisualState.classify(optionPixels(true),400,100));assertEquals(Boolean.FALSE,ChoiceVisualState.classify(optionPixels(false),400,100));}
+    @Test public void wrappedOptionUsesItsOwnCircleBounds(){
+        int width=400,height=160,size=80,top=40;
+        for(boolean selected:new boolean[]{false,true}){
+            int[] pixels=new int[width*height];
+            Arrays.fill(pixels,0xffffffff);
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                double radius=Math.hypot(x+0.5-40,y+0.5-40);
+                boolean letter=x>=37&&x<43&&y>=29&&y<51;
+                if(radius<40&&(radius>37||(selected!=letter)))pixels[(top+y)*width+x]=0xff149afa;
+            }
+            assertEquals(Boolean.valueOf(selected),ChoiceVisualState.circleAt(pixels,width,height,0,top,size));
+            assertNull(ChoiceVisualState.circleAt(pixels,width,height,0,0,size));
+        }
+    }
     @Test public void visualStateRejectsBlankOrCoveredRegion(){int[] covered=new int[40000];Arrays.fill(covered,0xfff7faff);assertNull(ChoiceVisualState.classify(covered,400,100));Arrays.fill(covered,0xffffffff);assertNull(ChoiceVisualState.classify(covered,400,100));}
     @Test public void visualStateRejectsBlueBorderWithoutMatchingOptionText(){int[] p=optionPixels(true);for(int y=35;y<65;y++)for(int x=20;x<30;x++)p[y*400+x]=0xff333333;assertNull(ChoiceVisualState.classify(p,400,100));}
     @Test public void cacheSeparatesProviderAndExactStem() throws Exception {Memory s=new Memory();AnswerCache c=new AnswerCache(s);c.put(single(),"one","A",false);assertNull(c.get(single(),"two"));Question other=new Question(single().title+"另一个条件",single().type,single().options,0);assertNull(c.get(other,"one"));}

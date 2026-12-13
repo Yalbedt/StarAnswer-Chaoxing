@@ -8,7 +8,11 @@ import java.util.*;
 public final class ScreenReader {
     public static final String PACKAGE="com.chaoxing.mobile";
     public static final class IncompleteQuestion extends Exception {IncompleteQuestion(){super("题目或选项未完整显示。请滚动到一道完整题目，再点识题；此次未请求模型或填答。");}}
-    public static final class NoNativeQuestionText extends Exception {NoNativeQuestionText(){super("学习通未提供可解析的题型和题目文字；图片、公式或特殊题型可能需要截图核对。");}}
+    public static final class NoNativeQuestionText extends Exception {
+        NoNativeQuestionText(Exception cause) {
+            super(cause == null ? "学习通未提供可解析的题型和题目文字。" : cause.getMessage(), cause);
+        }
+    }
     private static String captureDetail="none";
     public static String captureDetail(){return captureDetail;}
     /** Explicit local debugging only; no automatic collection or credential-window traversal. */
@@ -22,12 +26,18 @@ public final class ScreenReader {
         private Frame(Question q,Question source,List<AccessibilityNodeInfo> nodes,List<QuestionParser.Line> lines,OcrRows rows){this(q,source,nodes,lines,rows,Collections.emptyList());}
         private Frame(Question q,Question source,List<AccessibilityNodeInfo> nodes,List<QuestionParser.Line> lines,OcrRows rows,List<AccessibilityNodeInfo> targets){question=q;sourceQuestion=source;this.nodes=nodes;this.lines=lines;ocrRows=rows;visualOptions=Collections.unmodifiableList(new ArrayList<>(targets));}
         public Frame decoded(Question q){return new Frame(q,sourceQuestion,nodes,lines,ocrRows,visualOptions);}
+        Rect optionMarker(int index) {
+            if (ocrRows == null) return null;
+            Rect bounds = new Rect();
+            ocrRows.letters.get(index).getBoundsInScreen(bounds);
+            return bounds;
+        }
         public boolean ocrMapped(){return ocrRows!=null;}
     }
     public static final class Entry {public final Question question;public final AccessibilityNodeInfo group;final Frame frame;Entry(Frame f,AccessibilityNodeInfo n){question=f.question;group=n;frame=f;}}
     public static final class Page {
-        public final List<Entry> entries;public final int skipped,headingCount;public final String fingerprint,failure;
-        Page(List<Entry> entries,int skipped,int headingCount,String failure) throws Exception {this.entries=Collections.unmodifiableList(entries);this.skipped=skipped;this.headingCount=headingCount;this.failure=failure;List<String> ids=new ArrayList<>();for(Entry entry:entries)ids.add(entry.question.snapshot());fingerprint=Question.digest(String.join("|",ids)+"/"+skipped);}
+        public final List<Entry> entries;public final int skipped,headingCount;public final String fingerprint;final Exception failure;
+        Page(List<Entry> entries,int skipped,int headingCount,Exception failure) throws Exception {this.entries=Collections.unmodifiableList(entries);this.skipped=skipped;this.headingCount=headingCount;this.failure=failure;List<String> ids=new ArrayList<>();for(Entry entry:entries)ids.add(entry.question.snapshot());fingerprint=Question.digest(String.join("|",ids)+"/"+skipped);}
         public Entry target(String snapshot) throws Exception {Entry match=null;for(Entry e:entries)if(e.question.snapshot().equals(snapshot)){if(match!=null)throw new Exception("存在重复题目，未自动定位。");match=e;}if(match==null)throw new Exception("当前页面找不到待填写题目，已停止本题。");return match;}
     }
     public static boolean answered(Entry entry){for(AccessibilityNodeInfo node:entry.frame.nodes){if(node.isCheckable()&&node.isChecked())return true;if(node.isSelected()&&optionLabel(node)!=null)return true;if(node.isEditable()&&!inputValue(node).isEmpty()&&!QuestionParser.inputPrompt(inputValue(node)))return true;}return false;}
@@ -49,9 +59,9 @@ public final class ScreenReader {
         return readPage(nodes);
     }
     private static Page readPage(List<AccessibilityNodeInfo> headingCandidates) throws Exception {
-        List<Entry> entries=new ArrayList<>();Set<AccessibilityNodeInfo> considered=new HashSet<>();int skipped=0,headings=0;String failure="";
+        List<Entry> entries=new ArrayList<>();Set<AccessibilityNodeInfo> considered=new HashSet<>();int skipped=0,headings=0;Exception failure=null;
         for(AccessibilityNodeInfo h:headingCandidates){if(!heading(h))continue;if(++headings>200)throw new Exception("当前页面超过200道题，请分段处理。");boolean found=false;AccessibilityNodeInfo candidate=h;
-            for(int depth=0;depth<7&&candidate!=null;depth++,candidate=candidate.getParent()){if(!considered.add(candidate))continue;try{Frame f=logicalFrame(candidate);entries.add(new Entry(f,candidate));found=true;break;}catch(Exception unsupported){String detail=unsupported.getMessage();if(detail!=null&&detail.length()<=300)failure=detail;}}
+            for(int depth=0;depth<7&&candidate!=null;depth++,candidate=candidate.getParent()){if(!considered.add(candidate))continue;try{Frame f=logicalFrame(candidate);entries.add(new Entry(f,candidate));found=true;break;}catch(Exception unsupported){String detail=unsupported.getMessage();if(detail!=null&&detail.length()<=300)failure=unsupported;}}
             if(!found)skipped++;
         }
         Map<String,Integer> occurrences=new HashMap<>();for(Entry e:entries)occurrences.merge(e.question.snapshot(),1,Integer::sum);List<Entry> unique=new ArrayList<>();for(Entry e:entries)if(occurrences.get(e.question.snapshot())==1)unique.add(e);else skipped++;
@@ -97,8 +107,16 @@ public final class ScreenReader {
             return picture;
         }
         Page current=readPage(headings);
-        if(current.headingCount==0){if(expectedOrNull!=null)return bindOcr(root,expectedOrNull,width,height);throw new NoNativeQuestionText();}
-        if(current.headingCount==1&&current.entries.isEmpty()&&!current.failure.isEmpty())throw new Exception(current.failure);
+        if (current.entries.isEmpty()) {
+            // A single heading can be readable while WebView omits or misorders the question text.
+            Exception failure = current.failure;
+            if (current.headingCount == 0 || failure instanceof QuestionParser.IncompleteText
+                    || failure instanceof IncompleteQuestion) {
+                if (expectedOrNull != null) return bindOcr(root, expectedOrNull, width, height);
+                throw new NoNativeQuestionText(failure);
+            }
+            if (failure != null) throw failure;
+        }
         if(current.entries.size()!=1||current.skipped!=0)throw new Exception("当前不是唯一完整的单题页面，请切到正式单题答题页后重试。");
         Entry entry=current.entries.get(0);if(entry.group.getWindowId()!=root.getWindowId())throw new Exception("题目窗口已变化，未执行填写。");
         Frame frame=entry.frame;Question question=frame.sourceQuestion;if(expectedOrNull!=null&&!expectedOrNull.snapshot().equals(question.snapshot()))throw new Exception("题目或选项已变化，已停止当前题目。");
@@ -112,17 +130,21 @@ public final class ScreenReader {
     }
     private static boolean insideWeb(AccessibilityNodeInfo node){for(AccessibilityNodeInfo n=node;n!=null;n=n.getParent()){String type=String.valueOf(n.getClassName());if(type.contains("WebView")||type.toLowerCase(Locale.ROOT).contains("webview"))return true;}return false;}
     private static boolean editorControl(String text){return nextLabel(text)||text.matches("^(?:请输入答案|请输入你的答案|请输入您的答案|点击输入答案|上传附件|拍照按钮|录音按钮|提交|保存|上一题|已经是最后一题了[。！]?|下一步)$");}
-    /** OCR supplies a hidden CSS heading; native stem, option order and editor identities must independently agree. */
+    /** OCR can supply missing text, but the native stem, option order and editor identities must agree. */
     public static Frame bindOcr(AccessibilityNodeInfo root,Question decoded,int width,int height) throws Exception {
         if(root==null||decoded==null||!PACKAGE.contentEquals(root.getPackageName()==null?"":root.getPackageName()))throw new Exception("请回到原学习通题目后重试。");
         List<AccessibilityNodeInfo> all=new ArrayList<>();allNodes(root,all,new int[]{12000},0);List<AccessibilityNodeInfo> titles=new ArrayList<>();
         for(AccessibilityNodeInfo n:all){if(!n.isEditable()&&n.isVisibleToUser()&&!outsideQuestionColumn(n,width)&&insideWeb(n)&&decoded.title.equals(nodeText(n)))titles.add(n);}
-        if(singleHeadings(all,width).size()>1||titles.size()!=1)throw new Exception("OCR 题干无法与唯一原生题目对应，已保留答案供核对。");
+        List<AccessibilityNodeInfo> headings = singleHeadings(all, width);
+        if (headings.size() > 1 || titles.size() != 1)
+            throw new Exception("OCR 题干无法与唯一原生题目对应，已保留答案供核对。");
+        if (headings.size() == 1 && !decoded.type.equals(QuestionParser.headingType(nodeText(headings.get(0)))))
+            throw new Exception("OCR 题型与学习通页面不一致，需人工核对。");
         Rect screen=new Rect(0,0,width,height);AccessibilityNodeInfo candidate=titles.get(0);
         for(int depth=0;depth<12&&candidate!=null;depth++,candidate=candidate.getParent()){
             if(!insideWeb(candidate))break;List<AccessibilityNodeInfo> nodes=new ArrayList<>();try{allNodes(candidate,nodes,new int[]{700},0);}catch(Exception tooLarge){continue;}
             List<AccessibilityNodeInfo> editors=new ArrayList<>();boolean unexplained=false;
-            for(AccessibilityNodeInfo n:nodes){if(n.isEditable()){editors.add(n);continue;}String text=nodeText(n);if(text.isEmpty()||text.equals(decoded.title)||heading(n)||editorControl(text)||QuestionParser.optionLetter(text)!=null||decoded.options.contains(QuestionParser.optionBody(text)))continue;unexplained=true;}
+            for(AccessibilityNodeInfo n:nodes){if(n.isEditable()){editors.add(n);continue;}String text=nodeText(n);if(text.isEmpty()||text.equals(decoded.title)||heading(n)||visualMetadata(text)||QuestionParser.optionLetter(text)!=null||decoded.options.contains(QuestionParser.optionBody(text)))continue;unexplained=true;}
             if(unexplained)continue;
             if(decoded.choice()){
                 if(!editors.isEmpty()||decoded.options.size()<2||new HashSet<>(decoded.options).size()!=decoded.options.size())continue;
@@ -138,15 +160,23 @@ public final class ScreenReader {
     public static String inputValue(AccessibilityNodeInfo node){if(node==null||node.isShowingHintText())return "";return Question.clean(node.getText()==null?"":node.getText().toString());}
     /** Local OCR can supply option bodies hidden by WebView. Native letters and complete row geometry anchor them. */
     private static final class OcrRows {
-        final List<AccessibilityNodeInfo> nodes,rows,letters;final List<Rect> bounds;final String stem,signature;final int window;
-        OcrRows(List<AccessibilityNodeInfo> nodes,List<AccessibilityNodeInfo> rows,List<AccessibilityNodeInfo> letters,List<Rect> bounds,String stem,String signature,int window){this.nodes=nodes;this.rows=rows;this.letters=letters;this.bounds=bounds;this.stem=stem;this.signature=signature;this.window=window;}
+        final List<AccessibilityNodeInfo> nodes,rows,letters;final List<Rect> bounds;final String stem,signature,type;final int window;
+        OcrRows(List<AccessibilityNodeInfo> nodes,List<AccessibilityNodeInfo> rows,List<AccessibilityNodeInfo> letters,List<Rect> bounds,String stem,String signature,String type,int window){this.nodes=nodes;this.rows=rows;this.letters=letters;this.bounds=bounds;this.stem=stem;this.signature=signature;this.type=type;this.window=window;}
     }
     private static String compact(String text){return Question.clean(text).replaceAll("\\s+","");}
     private static OcrRows ocrRows(AccessibilityNodeInfo root,int width,int height) throws Exception {
         if(root==null||width<=0||height<=0||!PACKAGE.contentEquals(root.getPackageName()==null?"":root.getPackageName()))throw new IncompleteQuestion();
-        List<AccessibilityNodeInfo> all=new ArrayList<>();allNodes(root,all,new int[]{12000},0);List<AccessibilityNodeInfo> letters=new ArrayList<>();int headings=0;
-        for(AccessibilityNodeInfo n:all){if(heading(n))headings++;if(insideWeb(n)&&nodeText(n).matches("^[A-HＡ-Ｈ][.．、:：)）]?$")&&!n.isEditable())letters.add(n);}
-        if(headings>1||letters.size()<2||letters.size()>8)throw new IncompleteQuestion();Rect viewport=contentViewport(root,width,height);List<AccessibilityNodeInfo> rows=new ArrayList<>();List<Rect> bounds=new ArrayList<>();
+        List<AccessibilityNodeInfo> all = new ArrayList<>();
+        allNodes(root, all, new int[]{12000}, 0);
+        List<AccessibilityNodeInfo> headings = singleHeadings(all, width);
+        if (headings.size() > 1) throw new IncompleteQuestion();
+        String type = headings.isEmpty() ? null : QuestionParser.headingType(nodeText(headings.get(0)));
+        List<AccessibilityNodeInfo> letters = new ArrayList<>();
+        for (AccessibilityNodeInfo node : all) {
+            if (!outsideQuestionColumn(node, width) && insideWeb(node) && !node.isEditable()
+                    && nodeText(node).matches("^[A-HＡ-Ｈ][.．、:：)）]?$")) letters.add(node);
+        }
+        if(letters.size()<2||letters.size()>8)throw new IncompleteQuestion();Rect viewport=contentViewport(root,width,height);List<AccessibilityNodeInfo> rows=new ArrayList<>();List<Rect> bounds=new ArrayList<>();
         for(int i=0;i<letters.size();i++){
             AccessibilityNodeInfo letter=letters.get(i),row=letter.getParent();if(!String.valueOf((char)('A'+i)).equals(optionLabel(letter))||row==null||!insideWeb(row))throw new IncompleteQuestion();
             List<String> marks=new ArrayList<>();labels(row,marks,new int[]{300},0);Rect b=new Rect(),l=new Rect();row.getBoundsInScreen(b);letter.getBoundsInScreen(l);
@@ -160,27 +190,71 @@ public final class ScreenReader {
                 if(b.bottom<=bounds.get(0).top&&n.isVisibleToUser()&&viewport.contains(b)){if(parts.isEmpty()||!parts.get(parts.size()-1).equals(t))parts.add(t);}
                 else {boolean inRow=false;for(Rect row:bounds)if(row.contains(b))inRow=true;if(!inRow)invalid=true;}
             }
-            if(!invalid&&!parts.isEmpty())return new OcrRows(nodes,rows,letters,bounds,Question.clean(String.join(" ",parts)),Question.digest(proof.toString()),root.getWindowId());
+            if(!invalid&&!parts.isEmpty())return new OcrRows(nodes,rows,letters,bounds,Question.clean(String.join(" ",parts)),Question.digest(proof.toString()),type,root.getWindowId());
         }throw new IncompleteQuestion();
+    }
+    // Keep option markers and text in separate OCR segments. The native row anchors
+    // already provide each letter, including a selected letter inside a blue circle.
+    static android.graphics.Bitmap isolateOptionBodies(android.graphics.Bitmap image, AccessibilityNodeInfo root) {
+        OcrRows rows;
+        try { rows = ocrRows(root, image.getWidth(), image.getHeight()); }
+        catch (Exception unavailable) { return image; }
+        android.graphics.Bitmap copy = image.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(copy);
+        android.graphics.Paint blank = new android.graphics.Paint();
+        blank.setColor(android.graphics.Color.WHITE);
+        for (AccessibilityNodeInfo letter : rows.letters) {
+            Rect bounds = new Rect();
+            letter.getBoundsInScreen(bounds);
+            canvas.drawRect(bounds, blank);
+        }
+        return copy;
     }
     public static Frame bindOcrRows(AccessibilityNodeInfo root,List<QuestionParser.Line> lines,int width,int height) throws Exception {
         OcrRows nativeRows=ocrRows(root,width,height);int first=nativeRows.bounds.get(0).top,last=nativeRows.bounds.get(nativeRows.bounds.size()-1).bottom;List<QuestionParser.Line> stemLines=new ArrayList<>();List<List<QuestionParser.Line>> bodies=new ArrayList<>();for(Rect ignored:nativeRows.bounds)bodies.add(new ArrayList<>());int headers=0;String type=null;Rect viewport=contentViewport(root,width,height);
         for(QuestionParser.Line line:lines){if(line.editable||line.text.trim().isEmpty())continue;int center=(line.top+line.bottom)/2;String heading=QuestionParser.headingType(line.text);if(heading!=null){headers++;type=heading;if(center>=first)throw new IncompleteQuestion();}
             if(center<first){if(line.top>=viewport.top&&line.bottom<=first)stemLines.add(line);continue;}if(center>=last)continue;
             int index=-1;for(int i=0;i<nativeRows.bounds.size();i++){Rect row=nativeRows.bounds.get(i);if(center>=row.top&&center<row.bottom){if(index!=-1)throw new IncompleteQuestion();index=i;}}
-            if(index<0)throw new IncompleteQuestion();Rect row=nativeRows.bounds.get(index),label=new Rect();nativeRows.letters.get(index).getBoundsInScreen(label);if(line.top<row.top||line.bottom>row.bottom||line.right>row.right||line.left<row.left)throw new IncompleteQuestion();if(line.right<=label.right+4)continue;
-            String body=line.text;if(line.left<label.right){String expected=String.valueOf((char)('A'+index));String normalized=body.replace('\u3000',' ').trim();if(!normalized.startsWith(expected))throw new IncompleteQuestion();body=normalized.substring(1).replaceFirst("^[.．、:：)）]*\\s*","");}
+            if(index<0)throw new IncompleteQuestion();Rect row=nativeRows.bounds.get(index),label=new Rect();nativeRows.letters.get(index).getBoundsInScreen(label);if(line.top<row.top||line.bottom>row.bottom||line.right>row.right||line.left<row.left-label.width()/4)throw new IncompleteQuestion();if(line.right<=label.right+4)continue;
+            String body=line.text;if(line.left<label.right){String expected=String.valueOf((char)('A'+index));String normalized=java.text.Normalizer.normalize(body,java.text.Normalizer.Form.NFKC).trim().replaceFirst("^[(]","");if(!normalized.startsWith(expected))throw new IncompleteQuestion();body=normalized.substring(1).replaceFirst("^[.．、:：)）]*\\s*","");}
             if(!body.trim().isEmpty())bodies.get(index).add(new QuestionParser.Line(body,line.left,line.top,line.right,line.bottom,false));
         }
-        if(headers!=1||!Arrays.asList("单选题","多选题").contains(type))throw new IncompleteQuestion();List<String> options=new ArrayList<>();
+        if(headers!=1||!Arrays.asList("单选题","多选题").contains(type))throw new IncompleteQuestion();
+        if (nativeRows.type != null && !nativeRows.type.equals(type))
+            throw new Exception("OCR 题型与学习通页面不一致，需人工核对。");
+        List<String> options=new ArrayList<>();
         for(int i=0;i<bodies.size();i++){List<QuestionParser.Line> body=bodies.get(i);body.sort(Comparator.comparingInt((QuestionParser.Line l)->l.top).thenComparingInt(l->l.left));List<String> parts=new ArrayList<>();for(QuestionParser.Line l:body)parts.add(l.text);String option=Question.clean(String.join(" ",parts));if(option.isEmpty())throw new IncompleteQuestion();options.add(option);
             List<AccessibilityNodeInfo> contents=new ArrayList<>();allNodes(nativeRows.rows.get(i),contents,new int[]{300},0);for(AccessibilityNodeInfo n:contents){String t=nodeText(n);if(!t.isEmpty()&&optionLabel(n)==null&&!compact(option).contains(compact(t)))throw new IncompleteQuestion();}
         }
         if(new HashSet<>(options).size()!=options.size())throw new IncompleteQuestion();List<QuestionParser.Line> rebuilt=new ArrayList<>(stemLines);for(int i=0;i<options.size();i++){Rect r=nativeRows.bounds.get(i);rebuilt.add(new QuestionParser.Line((char)('A'+i)+". "+options.get(i),r.left,r.top,r.right,r.bottom,false));}Question decoded=QuestionParser.parse(rebuilt,false);
-        if(!compact(decoded.title).equals(compact(nativeRows.stem))&&!OcrBinding.sameEnglishStem(nativeRows.stem,decoded.title))throw new Exception("OCR 题干与原生分段文字不一致，请完整显示题目后重试。");Question q=new Question(nativeRows.stem,decoded.type,decoded.options,0);return new Frame(q,q,nativeRows.nodes,lines,nativeRows);
+        if(!compact(decoded.title).equals(compact(nativeRows.stem))&&!OcrBinding.sameEnglishStem(nativeRows.stem,decoded.title)&&!OcrBinding.matchesPrintedChineseStem(nativeRows.stem,android.icu.text.Transliterator.getInstance("Traditional-Simplified").transliterate(decoded.title.replaceFirst("^[|丨]","")))&&!stemBlocksCovered(nativeRows,stemLines))throw new Exception("OCR 题干与原生分段文字不一致，请完整显示题目后重试。");Question q=new Question(nativeRows.stem,decoded.type,decoded.options,0);return new Frame(q,q,nativeRows.nodes,lines,nativeRows);
+    }
+    // A stable native stem is authoritative even when OCR misreads a medical name.
+    // Require screenshot text at both ends of each visible native stem block.
+    private static boolean stemBlocksCovered(OcrRows source, List<QuestionParser.Line> lines) {
+        List<String> parts = new ArrayList<>();
+        int firstRow = source.bounds.get(0).top;
+        for (AccessibilityNodeInfo node : source.nodes) {
+            String text = nodeText(node);
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            if (text.isEmpty() || heading(node) || visualMetadata(text) || optionLabel(node) != null
+                    || !node.isVisibleToUser() || bounds.isEmpty() || bounds.bottom > firstRow) continue;
+            int top = bounds.bottom, bottom = bounds.top;
+            for (QuestionParser.Line line : lines) {
+                int x = (line.left + line.right) / 2, y = (line.top + line.bottom) / 2;
+                if (line.editable || !bounds.contains(x, y) || QuestionParser.isHeading(line.text)) continue;
+                top = Math.min(top, line.top);
+                bottom = Math.max(bottom, line.bottom);
+            }
+            if (bottom <= top || top > bounds.top + bounds.height() * 0.25
+                    || bottom < bounds.bottom - bounds.height() * 0.25) return false;
+            if (parts.isEmpty() || !parts.get(parts.size()-1).equals(text)) parts.add(text);
+        }
+        return !parts.isEmpty() && compact(String.join(" ", parts)).equals(compact(source.stem));
     }
     public static Frame refreshOcrRows(AccessibilityNodeInfo root,Frame previous,int width,int height) throws Exception {
-        if(previous==null||previous.ocrRows==null)throw new IncompleteQuestion();OcrRows now=ocrRows(root,width,height);if(previous.ocrRows.window!=now.window||!previous.ocrRows.signature.equals(now.signature))throw new Exception("OCR 对应的题干、选项或位置已变化，请重新识题。");return new Frame(previous.question,previous.sourceQuestion,now.nodes,previous.lines,now);
+        if(previous==null||previous.ocrRows==null)throw new IncompleteQuestion();OcrRows now=ocrRows(root,width,height);if(previous.ocrRows.window!=now.window||!Objects.equals(previous.ocrRows.type,now.type)||!previous.ocrRows.signature.equals(now.signature))throw new Exception("OCR 对应的题干、选项或位置已变化，请重新识题。");return new Frame(previous.question,previous.sourceQuestion,now.nodes,previous.lines,now);
     }
     public static final class VisualTarget {
         public final Frame frame;public final Rect crop;public final int windowId;public final List<Rect> imageBounds;public final Rect headingProof;
