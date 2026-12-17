@@ -7,6 +7,29 @@ import java.util.*;
 public final class VisionInput {
     public final String mime,base64,dataUrl;
     public static String fingerprint(byte[] bytes){try{byte[] hash=java.security.MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder out=new StringBuilder();for(byte b:hash)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}catch(Exception unavailable){throw new IllegalStateException(unavailable);}}
+    // Count contrast inside the body only. Ignore row borders and isolated antialiasing noise.
+    static boolean hasVisibleBody(int[] pixels, int width, int height) {
+        if (width < 8 || height < 8 || pixels.length != width * height) return false;
+        int margin = Math.max(2, Math.min(width, height) / 30);
+        int edges = 0;
+        for (int y = margin; y < height - margin; y++) {
+            for (int x = margin; x < width - margin; x++) {
+                int index = y * width + x;
+                int value = pixels[index];
+                if (contrast(value, pixels[index - 1]) || contrast(value, pixels[index - width])) {
+                    if (++edges >= 12) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean contrast(int a, int b) {
+        return Math.abs((a & 255) - (b & 255)) >= 48
+                || Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) >= 48
+                || Math.abs(((a >> 16) & 255) - ((b >> 16) & 255)) >= 48;
+    }
+
     public static Question bindContent(Question source,List<String> imageDigests) throws Exception {
         if(source==null||!source.visual()||imageDigests==null||imageDigests.isEmpty()||imageDigests.size()>32)throw new Exception("原图内容尚未完整核对。");
         for(String digest:imageDigests)if(digest==null||!digest.matches("[a-f0-9]{64}"))throw new Exception("原图内容指纹无效。");

@@ -72,7 +72,7 @@ public class SequentialPacingTest {
     @Test public void initialStatesReuseRequiresExactEpochSnapshotAndLiveNativeAgreement() {
         List<Boolean> initial = Arrays.asList(false, false, false, false);
         List<Boolean> unknownNative = Arrays.asList(null, null, null, null);
-        assertTrue(SequentialPacing.canReuseInitialStates(
+        assertFalse(SequentialPacing.canReuseInitialStates(
                 true, true, 0, 7L, 7L, "snap-1", "snap-1", initial, 4, unknownNative));
         assertFalse(SequentialPacing.canReuseInitialStates(
                 true, true, 1, 7L, 7L, "snap-1", "snap-1", initial, 4, unknownNative));
@@ -86,8 +86,25 @@ public class SequentialPacingTest {
                 true, true, 0, 7L, 7L, "snap-1", "snap-1", Arrays.asList(false, null, false, false), 4, unknownNative));
         assertFalse(SequentialPacing.canReuseInitialStates(
                 true, true, 0, 7L, 7L, "snap-1", "snap-1", initial, 4, Arrays.asList(null, true, null, null)));
-        assertTrue(SequentialPacing.canReuseInitialStates(
+        assertFalse(SequentialPacing.canReuseInitialStates(
                 true, true, 0, 7L, 7L, "snap-1", "snap-1", initial, 4, Arrays.asList(false, null, false, null)));
+        assertTrue(SequentialPacing.canReuseInitialStates(
+                true, true, 0, 7L, 7L, "snap-1", "snap-1", initial, 4, initial));
+    }
+
+    @Test public void pageWaitBoundsSlowOcrAndResetsAfterAValidObservation() {
+        SequentialPacing.PageWait page = new SequentialPacing.PageWait(1000);
+        assertFalse(page.expired(1100, 1));
+        assertFalse(page.repeatedFailure("未显示题型"));
+        assertFalse(page.repeatedFailure("未显示题型"));
+        page.observed();
+        assertFalse(page.repeatedFailure("未显示题型"));
+        assertFalse(page.repeatedFailure("页面加载中"));
+        assertFalse(page.repeatedFailure("页面加载中"));
+        assertTrue(page.repeatedFailure("页面加载中"));
+        assertEquals("页面加载中", page.reason());
+        assertTrue(page.expired(1000 + SequentialPacing.NEXT_TIMEOUT_MS, 2));
+        assertTrue(page.expired(1100, SequentialPacing.NEXT_POLL_MAX_ATTEMPTS));
     }
 
     @Test public void plannedClicksBatchesMultiChoiceAndKeepsSingleChoiceSingular() {

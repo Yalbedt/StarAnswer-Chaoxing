@@ -25,6 +25,12 @@ public final class ChoiceVisualState {
         int size=Math.min(height,width/3);
         return circleAt(pixels,width,height,0,0,size);
     }
+    static Boolean classifyMarker(int[] pixels, int width, int height, int left, int top, int w, int h) {
+        // WebView rounds opposite edges independently, even for a circular marker.
+        int size = Math.min(w, h);
+        if (Math.abs(w - h) > size / 10) return null;
+        return circleAt(pixels, width, height, left + (w - size) / 2, top + (h - size) / 2, size);
+    }
     static Boolean circleAt(int[] pixels,int width,int height,int left,int top,int size){
         if(size<40 || left<0 || top<0 || size>width-left || size>height-top || pixels.length!=width*height)return null;
         double radius=size/2.0;

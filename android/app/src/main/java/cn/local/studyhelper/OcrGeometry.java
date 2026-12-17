@@ -35,5 +35,39 @@ public final class OcrGeometry {
         }
         for(boolean present:seen)if(!present)throw reject();
     }
+    // Use the two native body areas, excluding the selectable letters. Extra or
+    // conflicting text must not turn an arbitrary two-option question into a judgment.
+    static boolean oppositeTruthRows(List<QuestionParser.Line> lines, List<Box> bodies) {
+        if (bodies.size() != 2 || bodies.get(0).bottom > bodies.get(1).top) return false;
+        Boolean[] values = new Boolean[2];
+        for (int i = 0; i < 2; i++) {
+            Box body = bodies.get(i);
+            for (QuestionParser.Line line : lines) {
+                Box text = new Box(line.left, line.top, line.right, line.bottom);
+                if (!body.overlaps(text) || line.text.isEmpty()) continue;
+                if (!body.contains(text) || line.editable || values[i] != null) return false;
+                values[i] = Question.truthValue(line.text);
+                if (values[i] == null) return false;
+            }
+        }
+        return values[0] != null && values[1] != null && !values[0].equals(values[1]);
+    }
+
+    static QuestionParser.Line numberedHeading(List<QuestionParser.Line> lines, String position, Box viewport) {
+        SequentialGuard.Position counter = SequentialGuard.parsePosition(position);
+        if (counter == null) return null;
+        Pattern number = Pattern.compile("^(?:第\\s*)?" + counter.index + "\\s*(?:[.,、。·:)]|题).*");
+        QuestionParser.Line found = null;
+        for (QuestionParser.Line line : lines) {
+            if (line.editable || line.top < viewport.top || line.left < viewport.left
+                    || line.left > viewport.left + viewport.width() / 5
+                    || line.bottom > viewport.top + viewport.width() / 5 || line.text.length() > 18) continue;
+            String text = Normalizer.normalize(line.text, Normalizer.Form.NFKC);
+            if (!number.matcher(text).matches()) continue;
+            if (found != null) return null;
+            found = line;
+        }
+        return found;
+    }
     private OcrGeometry(){}
 }

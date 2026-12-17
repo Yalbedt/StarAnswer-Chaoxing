@@ -8,9 +8,22 @@ public final class AnswerCache {
     public AnswerCache(SettingsStore store){this.store=store;}
     public String get(Question question,String namespace) throws Exception {
         JSONObject root=store.read();JSONObject corrections=root.optJSONObject("corrections"),cache=root.optJSONObject("answers");
-        JSONObject entry=corrections==null?null:corrections.optJSONObject(question.identity());
-        if(entry==null)entry=cache==null?null:cache.optJSONObject(namespace+":"+question.identity());
-        if(entry==null)return null;JSONArray saved=entry.getJSONArray("selected");List<String> texts=new ArrayList<>();for(int i=0;i<saved.length();i++)texts.add(saved.getString(i));
+        String key = question.identity();
+        String correction = readEntry(question, corrections == null ? null : corrections.optJSONObject(key));
+        if (correction != null) return correction;
+        return readEntry(question, cache == null ? null : cache.optJSONObject(namespace + ":" + key));
+    }
+
+    private static String readEntry(Question question, JSONObject entry) {
+        if (entry == null) return null;
+        JSONArray saved = entry.optJSONArray("selected");
+        if (saved == null || saved.length() == 0) return null;
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < saved.length(); i++) {
+            Object value = saved.opt(i);
+            if (!(value instanceof String)) return null;
+            texts.add((String) value);
+        }
         try{return question.remap(texts);}catch(Exception ambiguous){return null;}
     }
     public void put(Question question,String namespace,String answer,boolean correction) throws Exception {
@@ -26,17 +39,14 @@ public final class AnswerCache {
         final String[] effective={answer};
         store.change(root->{
             JSONObject fixes=root.optJSONObject("corrections"),fix=fixes==null?null:fixes.optJSONObject(identity);
-            if(fix!=null){
-                JSONArray corrected=fix.optJSONArray("selected");
-                if(corrected!=null){
-                    entry.put("selected",new JSONArray(corrected.toString()));
-                    List<String> texts=new ArrayList<>();for(int i=0;i<corrected.length();i++)texts.add(corrected.getString(i));
-                    try{effective[0]=question.remap(texts);}catch(Exception ignored){}
-                }
+            String correction = readEntry(question, fix);
+            if (correction != null) {
+                effective[0] = correction;
+                entry.put("selected", new JSONArray(question.selectedTexts(correction)));
             }
             String bucket="answers";JSONObject entries=root.optJSONObject(bucket);if(entries==null){entries=new JSONObject();root.put(bucket,entries);}
             entries.put(namespace+":"+identity,entry);
-            while(entries.length()>1000){String oldest=null;long at=Long.MAX_VALUE;Iterator<String> keys=entries.keys();while(keys.hasNext()){String k=keys.next();long t=entries.getJSONObject(k).optLong("at");if(t<at){at=t;oldest=k;}}if(oldest==null)break;entries.remove(oldest);}
+            while(entries.length()>1000){String oldest=null;long at=Long.MAX_VALUE;Iterator<String> keys=entries.keys();while(keys.hasNext()){String k=keys.next();JSONObject stored=entries.optJSONObject(k);long t=stored==null?0L:stored.optLong("at");if(t<at){at=t;oldest=k;}}if(oldest==null)break;entries.remove(oldest);}
             if(recordLast)root.put("lastQuestion",question.json()).put("lastAnswer",effective[0]).put("lastNamespace",namespace);
         });
         return effective[0];

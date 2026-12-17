@@ -7,6 +7,26 @@ import static org.junit.Assert.*;
 
 /** Synthetic in-memory payloads and transports only; no provider or private screenshot is contacted. */
 public class VisionProtocolTest {
+    @Test public void hiddenOptionBodiesNeedVisibleInkAndArePartOfTheAnswerKey() throws Exception {
+        int[] body = new int[400 * 120];
+        Arrays.fill(body, 0xffffffff);
+        Arrays.fill(body, 0, 400, 0xff000000);
+        assertFalse(VisionInput.hasVisibleBody(body, 400, 120));
+        for (int y = 35; y < 80; y++) body[y * 400 + 56] = 0xff181818;
+        assertTrue(VisionInput.hasVisibleBody(body, 400, 120));
+        Question source = new Question("请解答图片中的单选题。", "单选题",
+                Arrays.asList("参考 A 图", "参考 B 图"), 0, Question.digest("shared-stem"));
+        String stem = Question.digest("formula"), a = Question.digest("0"), b = Question.digest("1");
+        Question bound = VisionInput.bindContent(source, Arrays.asList(stem, a, b));
+        VisionInput.verifyContent(bound, source, Arrays.asList(stem, a, b));
+        assertNotEquals(bound.identity(), VisionInput.bindContent(source, Arrays.asList(stem, b, a)).identity());
+        try {
+            VisionInput.verifyContent(bound, source, Arrays.asList(stem, a, Question.digest("-1")));
+            fail("An edited option must invalidate the prior image");
+        } catch (Exception expected) {
+            assertTrue(expected.getMessage().contains("图片内容已变化"));
+        }
+    }
     static VisionInput image() throws Exception {return new VisionInput(Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"),"image/png");}
     static Question q(String id){return new Question("图片中的极限题","填空题",Collections.emptyList(),1,Question.digest(id));}
     @Test public void chatCarriesHighDetailImageWithText() throws Exception {JSONObject b=new JSONObject(ModelClient.build(CoreTest.settings("chat"),q("one"),image()).body);JSONArray c=b.getJSONArray("messages").getJSONObject(1).getJSONArray("content");assertEquals("text",c.getJSONObject(0).getString("type"));assertEquals(image().dataUrl,c.getJSONObject(1).getJSONObject("image_url").getString("url"));assertEquals(1000,b.getInt("max_tokens"));}

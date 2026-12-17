@@ -41,6 +41,8 @@ public final class StudyService extends AccessibilityService {
     private ScreenReader.VisualTarget currentVisualTarget;private VisionInput currentVision;private String currentVisionQuestion="",currentVisionSource="";private final Set<String> focusedEditors=new HashSet<>();
     private List<QuestionParser.Line> lastOcrLines=Collections.emptyList();
     private ScreenReader.Frame ocrCandidate,currentOcrAnchor;
+    private SequentialPacing.PageWait pageWait;
+    private String ocrPosition = "";
     @Override protected void onServiceConnected(){
         super.onServiceConnected();connected=new WeakReference<>(this);app=(StudyApp)getApplication();initializeIfAllowed();
     }
@@ -243,6 +245,12 @@ public final class StudyService extends AccessibilityService {
     private void done(long job,String text){if(!active(job))return;if(batchRunning&&batchFilling){finishBatchItem(job,false,text);return;}working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;endProtection();run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);message(text);}
     private void filled(long job,String text){if(sequential){if(!sequentialAdvancing){sequentialVerified++;sequenceNext(job,text);}}else if(batchRunning&&batchFilling)finishBatchItem(job,true,text);else done(job,text);}
     private boolean limitNextRun,limitThisRun; private void startSequence(){limitThisRun=limitNextRun;limitNextRun=false;beginProtected(()->{
+        sequentialAdvancing=false;
+        pageWait=null;
+        currentOcrAnchor=null;
+        currentVisualTarget=null;
+        ocrPosition="";
+        sequentialPosition="";
         current=null;currentNativeSource=null;currentAnswer=null;currentVision=null;currentVisionQuestion="";currentVisionSource="";nextUsedNativeClick=false;nextRetriedTap=false;nextTapFallbackTriggered=false;sessionPrefersTapForNext=false;sessionPrefersTapForOption=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";answerView.setText("");focusedEditors.clear();working=true;sequential=true;searchOnly=false;explicitReplace=false;batchRunning=false;batchFilling=false;currentFromBatch=false;inspectionOnly=false;singleCacheHits=0;singleModelRequests.set(0);sequentialVerified=0;sequentialPreserved=0;sequentialGuard=new SequentialGuard();cancellation=new Net.Cancel();long job=++epoch;
         try{startSequenceFrame(job,ScreenReader.singleFrame(freshForeground(),null,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels));}catch(ScreenReader.NoNativeQuestionText missing){RunJournal.add(safeMessage(missing));readOcrNative(job,frame->startSequenceFrame(job,frame),null,error->done(job,error));}catch(Exception error){done(job,safeMessage(error));}
     });}
@@ -256,7 +264,8 @@ public final class StudyService extends AccessibilityService {
         if(!active(job)||!sequential)return;
         try{
             if(needsVisualCapture(frame)){captureVisual(job,frame.question.type,next->startSequenceFrame(job,next),error->done(job,error));return;}
-            String position=ScreenReader.position(freshForeground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);
+            String position=ocrPosition.isEmpty() ? ScreenReader.position(freshForeground(),
+                    getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels) : ocrPosition;
             String identity=frame.question.snapshot();
             sequentialGuard.begin(identity,SequentialGuard.parsePosition(position));
             sequenceQuestion(job,frame,position,identity);
@@ -273,11 +282,19 @@ public final class StudyService extends AccessibilityService {
         return ScreenReader.singleFrame(root,nativeViewportQuestion,width,height);
     }
     private void prepareNativeViewport(long job,Question source,String position){
-        if(!source.visual()){currentVision=null;currentVisionQuestion="";currentVisionSource="";}
+        if(!source.visual()){currentVisualTarget=null;currentVision=null;currentVisionQuestion="";currentVisionSource="";}
         nativeViewportMode=true;nativeViewportQuestion=source;nativeViewportPosition=position;long token=++nativeViewportEpoch;sequentialViewport=new SequentialViewport(this,handler,source,()->{try{return nativeFrame();}catch(Exception error){throw new IllegalStateException(safeMessage(error),error);}},()->active(job)&&nativeViewportMode&&token==nativeViewportEpoch,busy->{if(active(job)&&nativeViewportMode&&token==nativeViewportEpoch){takingGesture=busy;setPanelVisibility(busy?View.INVISIBLE:(learningWindowPresent()?View.VISIBLE:View.GONE));}},this::panelBoundsOnScreen);
     }
     private void sequenceQuestion(long job,ScreenReader.Frame frame,String position,String identity){
-        if(!active(job)||!sequential)return;if(limitThisRun && sequentialAdvancing){done(job,"已进入下一题，本次单题测试结束。");return;}long questionToken=++sequentialQuestionEpoch;sequentialAdvancing=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";current=frame.question;currentNativeSource=frame.sourceQuestion;currentOcrAnchor=frame.ocrMapped()?frame:null;currentAnswer=null;currentFromNodes=true;currentFromBatch=false;sequentialPosition=position;sequentialIdentity=identity;lastStateSource="";lastVisualStates="";answerView.setText("逐题模式 "+position);message("正在核对当前题目和已有作答…");
+        if (!active(job) || !sequential) return;
+        if (limitThisRun && sequentialAdvancing) {
+            current = null;
+            currentAnswer = null;
+            answerView.setText("");
+            done(job, "已进入下一题，本次单题测试结束。");
+            return;
+        }
+        long questionToken=++sequentialQuestionEpoch;sequentialAdvancing=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";current=frame.question;currentNativeSource=frame.sourceQuestion;currentOcrAnchor=frame.ocrMapped()?frame:null;currentAnswer=null;currentFromNodes=true;currentFromBatch=false;sequentialPosition=position;sequentialIdentity=identity;lastStateSource="";lastVisualStates="";answerView.setText("逐题模式 "+position);message("正在核对当前题目和已有作答…");
         prepareNativeViewport(job,currentNativeSource,position);
         if(!current.visual()&&OcrBinding.needed(current)){message("正在 OCR 读取本题并核对原生控件…");screenshot(job,"");return;}
         if(!current.choice()){sequenceText(job,questionToken);return;}
@@ -319,7 +336,13 @@ public final class StudyService extends AccessibilityService {
                 return;
             }
             Rect bounds=new Rect();next.getBoundsInScreen(bounds);if(bounds.isEmpty()||!new Rect(0,0,width,height).contains(bounds))throw new Exception("下一题按钮不在可操作范围，已暂停。");
-            Runnable changed=()->{restoreGesture(job);if(active(job)&&sequential)handler.postDelayed(()->pollNext(job,questionToken,"",0,0),SequentialPacing.NEXT_FIRST_POLL_DELAY_MS);};
+            Runnable changed = () -> {
+                if (!active(job) || !sequential || questionToken != sequentialQuestionEpoch) return;
+                restoreGesture(job);
+                if (!nextRetriedTap) pageWait = new SequentialPacing.PageWait(SystemClock.elapsedRealtime());
+                handler.postDelayed(() -> pollNext(job, questionToken, "", 0, 0),
+                        SequentialPacing.NEXT_FIRST_POLL_DELAY_MS);
+            };
             if(!forceGesture&&next.isClickable()&&next.performAction(AccessibilityNodeInfo.ACTION_CLICK)){
                 nextUsedNativeClick=true;
                 RunJournal.add("已触发「下一题」原生点击，等待下一题加载…");
@@ -341,7 +364,11 @@ public final class StudyService extends AccessibilityService {
         }catch(Exception error){restoreGesture(job);done(job,safeMessage(error));}
     }
     private void pollNext(long job,long questionToken,String previous,int attempts,int missingNativeStreak){
-        if(!active(job)||!sequential||questionToken!=sequentialQuestionEpoch)return;if(attempts>=SequentialPacing.NEXT_POLL_MAX_ATTEMPTS){done(job,"下一题加载未能确认，已暂停。已填写内容保留，请检查学习通页面。");return;}
+        if (!active(job) || !sequential || !sequentialAdvancing || questionToken != sequentialQuestionEpoch) return;
+        if (pageWait.expired(SystemClock.elapsedRealtime(), attempts)) {
+            done(job, pageWait.reason());
+            return;
+        }
         try{
             AccessibilityNodeInfo root=freshForeground();int width=getResources().getDisplayMetrics().widthPixels,height=getResources().getDisplayMetrics().heightPixels;
             ScreenReader.Frame frame=ScreenReader.singleFrame(root,null,width,height);
@@ -364,7 +391,7 @@ public final class StudyService extends AccessibilityService {
                 handler.postDelayed(()->pollNext(job,questionToken,rawObs,attempts+1,0),SequentialPacing.NEXT_POLL_INTERVAL_MS);
                 return;
             }
-            if(needsVisualCapture(frame)){
+            if(frame.question.visual()){
                 captureVisual(job,frame.question.type,next->acceptNextFrame(job,questionToken,next,position),error->done(job,error));
                 return;
             }
@@ -372,9 +399,21 @@ public final class StudyService extends AccessibilityService {
         }
         catch(ScreenReader.NoNativeQuestionText missing){
             int nextMissing=missingNativeStreak+1;
-            if(currentOcrAnchor==null && !SequentialPacing.shouldTriggerOcrOnMissingNative(nextMissing)){
+            if(currentOcrAnchor==null && currentVisualTarget==null && !SequentialPacing.shouldTriggerOcrOnMissingNative(nextMissing)){
                 handler.postDelayed(()->pollNext(job,questionToken,"",attempts+1,nextMissing),SequentialPacing.NEXT_POLL_INTERVAL_MS);
-            }else readOcrNative(job,frame->acceptNextOcrFrame(job,questionToken,frame,previous,attempts),null,error->{if(active(job))handler.postDelayed(()->pollNext(job,questionToken,previous,attempts+1,nextMissing),SequentialPacing.NEXT_POLL_INTERVAL_MS);});
+            } else {
+                readOcrNative(job, frame -> acceptNextOcrFrame(job, questionToken, frame, previous, attempts),
+                        null, error -> {
+                    if (!active(job) || questionToken != sequentialQuestionEpoch) return;
+                    if (pageWait.repeatedFailure(error) || pageWait.expired(SystemClock.elapsedRealtime(), attempts)) {
+                        done(job, pageWait.reason());
+                        return;
+                    }
+                    RunJournal.add("翻页后重新核对：" + error);
+                    handler.postDelayed(() -> pollNext(job, questionToken, previous, attempts + 1, nextMissing),
+                            SequentialPacing.NEXT_POLL_INTERVAL_MS);
+                });
+            }
         }
         catch(IllegalStateException|IllegalArgumentException invalid){done(job,safeMessage(invalid));}
         catch(Exception loading){handler.postDelayed(()->pollNext(job,questionToken,previous,attempts+1,missingNativeStreak),SequentialPacing.NEXT_POLL_INTERVAL_MS);}
@@ -398,7 +437,9 @@ public final class StudyService extends AccessibilityService {
         if(!active(job)||!sequential||questionToken!=sequentialQuestionEpoch)return;
         try{
             String snapshot=frame.question.snapshot();
-            String position=ScreenReader.position(freshForeground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);
+            pageWait.observed();
+            String position=ocrPosition.isEmpty() ? ScreenReader.position(freshForeground(),
+                    getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels) : ocrPosition;
             String observation=snapshot+"/"+position;
             boolean counterStillShowingPreviousQuestion=!position.isEmpty()&&position.equals(sequentialPosition);
             if(frame.ocrMapped() && !counterStillShowingPreviousQuestion
@@ -412,7 +453,7 @@ public final class StudyService extends AccessibilityService {
                         int width=getResources().getDisplayMetrics().widthPixels;
                         int height=getResources().getDisplayMetrics().heightPixels;
                         ScreenReader.Frame fresh=ScreenReader.refreshOcrRows(root,frame,width,height);
-                        if(position.equals(ScreenReader.position(root,width,height))){
+                        if(position.equals(ScreenReader.sequencePosition(root,width,height,frame.lines))){
                             acceptNextFrame(job,questionToken,fresh,position);
                             return;
                         }
@@ -447,7 +488,7 @@ public final class StudyService extends AccessibilityService {
     }
     private void acceptSingle(long job,ScreenReader.Frame frame){if(!active(job))return;try{if(needsVisualCapture(frame)){captureVisual(job,frame.question.type,next->acceptSingle(job,next),error->done(job,error));return;}currentNativeSource=frame.sourceQuestion;current=frame.question;currentOcrAnchor=frame.ocrMapped()?frame:null;currentFromNodes=true;prepareNativeViewport(job,currentNativeSource,ScreenReader.position(freshForeground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels));if(!current.visual()&&OcrBinding.needed(current))screenshot(job,"");else if(inspectionOnly)recognized(job,current,true);else useCachedAnswer(job,current,()->recognized(job,current,true));}catch(Exception error){done(job,safeMessage(error));}}
     private void readOcrNative(long job,java.util.function.Consumer<ScreenReader.Frame> ready,java.util.function.Consumer<Question> unbound,java.util.function.Consumer<String> failed){
-        if(!active(job))return;currentNativeSource=null;current=null;currentAnswer=null;currentVision=null;currentVisionQuestion="";currentVisionSource="";answerView.setText("");currentFromNodes=false;nativeViewportMode=false;message("正在本机 OCR 识题，并核对题干、选项和输入框…");recognizeOcr(job,null,q->{if(!active(job))return;try{ScreenReader.Frame bound=ocrCandidate!=null&&ocrCandidate.question.snapshot().equals(q.snapshot())?ScreenReader.refreshOcrRows(freshForeground(),ocrCandidate,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels):ScreenReader.bindOcr(freshForeground(),q,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);RunJournal.add("OCR 题目已与原生控件对应，可继续搜题和填答。");ready.accept(bound);}catch(Exception missing){try{if(ScreenReader.hasQuestionImages(freshForeground())){captureVisual(job,q.type,null,ScreenReader.ocrHeading(lastOcrLines,q.type),ready,failed);return;}}catch(Exception imageError){failed.accept(safeMessage(imageError));return;}RunJournal.add(safeMessage(missing));if(unbound!=null)unbound.accept(q);else failed.accept(safeMessage(missing));}},failed,ready);
+        if(!active(job))return;ocrPosition="";currentNativeSource=null;current=null;currentAnswer=null;currentVision=null;currentVisionQuestion="";currentVisionSource="";answerView.setText("");currentFromNodes=false;nativeViewportMode=false;message("正在本机 OCR 识题，并核对题干、选项和输入框…");recognizeOcr(job,null,q->{if(!active(job))return;try{ScreenReader.Frame bound=ocrCandidate!=null&&ocrCandidate.question.snapshot().equals(q.snapshot())?ScreenReader.refreshOcrRows(freshForeground(),ocrCandidate,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels):ScreenReader.bindOcr(freshForeground(),q,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);RunJournal.add("OCR 题目已与原生控件对应，可继续搜题和填答。");ready.accept(bound);}catch(Exception missing){try{if(ScreenReader.hasQuestionImages(freshForeground())){captureVisual(job,q.type,null,ScreenReader.ocrHeading(lastOcrLines,q.type),ready,failed);return;}}catch(Exception imageError){failed.accept(safeMessage(imageError));return;}RunJournal.add(safeMessage(missing));if(unbound!=null)unbound.accept(q);else failed.accept(safeMessage(missing));}},failed,ready);
     }
     private void captureVisual(long job,String type,java.util.function.Consumer<ScreenReader.Frame> ready,java.util.function.Consumer<String> failed){
         captureVisual(job,type,null,ready,failed);
@@ -456,16 +497,65 @@ public final class StudyService extends AccessibilityService {
     private void captureVisual(long job,String type,Question raw,java.util.function.Consumer<ScreenReader.Frame> ready,java.util.function.Consumer<String> failed){
         captureVisual(job,type,raw,null,ready,failed);
     }
+    private static List<String> visualDigests(Bitmap image, ScreenReader.VisualTarget target) throws Exception {
+        List<String> digests = new ArrayList<>();
+        int firstBody = target.imageBounds.size() - target.renderedBodyCount;
+        for (int i = 0; i < target.imageBounds.size(); i++) {
+            Rect bounds = target.imageBounds.get(i);
+            Bitmap part = Bitmap.createBitmap(image, bounds.left, bounds.top, bounds.width(), bounds.height());
+            try {
+                if (i >= firstBody) {
+                    int[] pixels = new int[part.getWidth() * part.getHeight()];
+                    part.getPixels(pixels, 0, part.getWidth(), 0, 0, part.getWidth(), part.getHeight());
+                    if (!VisionInput.hasVisibleBody(pixels, part.getWidth(), part.getHeight()))
+                        throw new Exception("选项内容尚未显示完整，请等待公式加载后重试。");
+                }
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                if (!part.compress(Bitmap.CompressFormat.PNG, 100, bytes)) throw new Exception("公式图片未能复核。");
+                digests.add(VisionInput.fingerprint(bytes.toByteArray()));
+            } finally {
+                if (part != image) part.recycle();
+            }
+        }
+        return digests;
+    }
+
     private void captureVisual(long job,String type,Question raw,Rect headingProof,java.util.function.Consumer<ScreenReader.Frame> ready,java.util.function.Consumer<String> failed){
         final ScreenReader.VisualTarget before;try{before=locateVisual(type,raw,headingProof,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);}catch(Exception error){failed.accept(safeMessage(error));return;}
         message("已定位公式或题目图片，正在保留原图并核对填写目标…");
-        captureImage(job,image->{Bitmap crop=null;try{
-            ScreenReader.VisualTarget now=locateVisual(type,raw,headingProof,image.getWidth(),image.getHeight());before.verify(now);List<String> digests=new ArrayList<>();
-            for(Rect bounds:now.imageBounds){Bitmap part=Bitmap.createBitmap(image,bounds.left,bounds.top,bounds.width(),bounds.height());try{java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();if(!part.compress(Bitmap.CompressFormat.PNG,100,bytes))throw new Exception("公式图片内容未能核对。");digests.add(VisionInput.fingerprint(bytes.toByteArray()));}finally{if(part!=image&&!part.isRecycled())part.recycle();}}
-            crop=Bitmap.createBitmap(image,now.crop.left,now.crop.top,now.crop.width(),now.crop.height());java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();if(!crop.compress(Bitmap.CompressFormat.PNG,100,out))throw new Exception("题目裁图未完成。");
-            Question decoded=VisionInput.bindContent(now.frame.question,digests);currentVisualTarget=now;currentVision=new VisionInput(out.toByteArray(),"image/png");currentVisionQuestion=decoded.snapshot();currentVisionSource=now.frame.sourceQuestion.snapshot();RunJournal.add("图片题已定位：原图 "+crop.getWidth()+"×"+crop.getHeight()+"，已核对 "+digests.size()+" 张图片内容，仅保留当前题目区域。");ready.accept(now.frame.decoded(decoded));
-        }catch(Exception error){if(active(job))failed.accept(safeMessage(error));}finally{if(crop!=null&&crop!=image&&!crop.isRecycled())crop.recycle();if(!image.isRecycled())image.recycle();}});
+        captureImage(job, image -> {
+            try {
+                ScreenReader.VisualTarget now = locateVisual(type, raw, headingProof, image.getWidth(), image.getHeight());
+                before.verify(now);
+                ready.accept(decodeVisual(image, now));
+            } catch (Exception error) {
+                if (active(job)) failed.accept(safeMessage(error));
+            } finally {
+                image.recycle();
+            }
+        });
     }
+
+    private ScreenReader.Frame decodeVisual(Bitmap image, ScreenReader.VisualTarget target) throws Exception {
+        List<String> digests = visualDigests(image, target);
+        Rect bounds = target.crop;
+        Bitmap crop = Bitmap.createBitmap(image, bounds.left, bounds.top, bounds.width(), bounds.height());
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            if (!crop.compress(Bitmap.CompressFormat.PNG, 100, out)) throw new Exception("题目裁图未完成。");
+            Question decoded = VisionInput.bindContent(target.frame.question, digests);
+            currentVision = new VisionInput(out.toByteArray(), "image/png");
+            currentVisionQuestion = decoded.snapshot();
+            currentVisionSource = target.frame.sourceQuestion.snapshot();
+            currentVisualTarget = target;
+            RunJournal.add("图片题已定位：原图 " + crop.getWidth() + "×" + crop.getHeight()
+                    + "，已核对 " + digests.size() + " 个图像区域，其中选项正文 " + target.renderedBodyCount + " 行。");
+            return target.frame.decoded(decoded);
+        } finally {
+            if (crop != image) crop.recycle();
+        }
+    }
+
     private boolean focusPrompt(long job,ScreenReader.Frame frame,int index,Runnable after){try{List<AccessibilityNodeInfo> fields=ScreenReader.inputs(frame);AccessibilityNodeInfo field=fields.get(index);if(!QuestionParser.inputPrompt(ScreenReader.inputValue(field)))return false;String key=job+"/"+frame.sourceQuestion.snapshot()+"/"+index;if(!focusedEditors.add(key))return false;boolean focused=field.performAction(AccessibilityNodeInfo.ACTION_FOCUS),clicked=field.performAction(AccessibilityNodeInfo.ACTION_CLICK);if(focused||clicked){handler.postDelayed(()->{if(active(job))after.run();},300);return true;}return false;}catch(Exception unavailable){return false;}}
     private void startBatch(){startBatch(BatchMode.ONE_CLICK);}
     private void startBatch(BatchMode mode){
@@ -478,7 +568,29 @@ public final class StudyService extends AccessibilityService {
     }
     private void batchOcrSingle(long job){batchRunning=false;batchFilling=false;currentFromBatch=false;inspectionOnly=batchMode==BatchMode.OCR_PREVIEW;searchOnly=batchMode==BatchMode.SEARCH;explicitReplace=batchMode==BatchMode.REFILL;java.util.function.Consumer<Question> preview=q->{app.previewQuestions=Collections.singletonList(q);done(job,"OCR 预览已就绪，未请求模型或填写。");startActivity(new Intent(this,RuntimePanelActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));};readOcrNative(job,frame->{if(inspectionOnly){preview.accept(frame.question);return;}if(batchMode==BatchMode.CACHED){try{current=frame.question;currentNativeSource=frame.sourceQuestion;currentFromNodes=true;prepareNativeViewport(job,currentNativeSource,ScreenReader.position(freshForeground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels));useCachedAnswer(job,current,()->done(job,"本题没有可用缓存，请先搜题。"),true);}catch(Exception error){done(job,safeMessage(error));}}else acceptSingle(job,frame);},q->{if(inspectionOnly)preview.accept(q);else if(batchMode==BatchMode.CACHED)done(job,"无法核对原生填写目标，已保留缓存。可先搜题查看答案。");else recognized(job,q,false);},error->done(job,error));}
     private void startOcrInspection(){beginProtected(this::startOcrInspectionInternal);}
-    private void startOcrInspectionInternal(){if(working)return;sequential=false;nativeViewportMode=false;searchOnly=false;inspectionOnly=true;currentNativeSource=null;currentFromBatch=false;current=null;currentAnswer=null;working=true;run.setEnabled(false);inspect.setEnabled(false);stop.setEnabled(true);cancellation=new Net.Cancel();long job=++epoch;try{currentNativeSource=frame().question;}catch(ScreenReader.IncompleteQuestion incomplete){done(job,incomplete.getMessage());return;}catch(Exception ignored){}screenshot(job,"");}
+    private void startOcrInspectionInternal() {
+        if (working) return;
+        try {
+            if (ScreenReader.hasQuestionImages(freshForeground())) {
+                startSingleInternal(true);
+                return;
+            }
+        } catch (Exception unavailable) {
+            // Let the normal text inspection report any foreground or capture error.
+        }
+        sequential=false;nativeViewportMode=false;searchOnly=false;inspectionOnly=true;
+        currentNativeSource=null;currentFromBatch=false;current=null;currentAnswer=null;
+        working=true;run.setEnabled(false);inspect.setEnabled(false);stop.setEnabled(true);
+        cancellation=new Net.Cancel();
+        long job=++epoch;
+        try {
+            currentNativeSource=frame().question;
+        } catch(ScreenReader.IncompleteQuestion incomplete) {
+            done(job,incomplete.getMessage());
+            return;
+        } catch(Exception ignored) {}
+        screenshot(job,"");
+    }
     private void addPrepared(Question question,Question source,List<Question> ready) throws Exception {String id=question.snapshot();if(batchSources.containsKey(id)){batchSkipped++;RunJournal.add("重复识别结果已跳过，保留待人工核对。");return;}batchSources.put(id,source);ready.add(question);}
     private void prepareBatch(long job,List<Question> raw,int offset,List<Question> ready){
         if(!active(job)||!batchRunning)return;try{for(int i=offset;i<raw.size();i++){Question source=raw.get(i);if(ScreenReader.hasQuestionImages(ScreenReader.page(freshForeground()).target(source.snapshot()).group)){prepareVisualBatch(job,source,i+1,raw,ready);return;}if(batchMode!=BatchMode.OCR_PREVIEW&&!OcrBinding.needed(source)){addPrepared(source,source,ready);continue;}final int next=i+1;current=source;currentNativeSource=source;currentFromBatch=true;currentFromNodes=true;message("正在本机 OCR："+next+" / "+raw.size()+"题…");ensureVisible(job,source,0,()->{try{ScreenReader.Frame frame=ScreenReader.visible(foreground(),source,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);recognizeOcr(job,frame,decoded->{if(!active(job))return;try{addPrepared(decoded,source,ready);}catch(Exception error){batchSkipped++;}prepareBatch(job,raw,next,ready);},error->{if(!active(job))return;batchSkipped++;RunJournal.add("本题 OCR 已跳过："+error);prepareBatch(job,raw,next,ready);});}catch(Exception error){batchSkipped++;prepareBatch(job,raw,next,ready);}},error->{if(!active(job))return;batchSkipped++;RunJournal.add("本题无法完整显示，OCR 已跳过。");prepareBatch(job,raw,next,ready);});return;}
@@ -610,11 +722,111 @@ public final class StudyService extends AccessibilityService {
             Bitmap cropped=image;try{
                 verifyOcrSnapshot(job,before);if(image.getWidth()!=before.width||image.getHeight()!=before.height)throw new Exception("截图坐标与截图前屏幕不一致，OCR 已停止。");
                 if(before.question!=null){Rect crop=before.crop;cropped=Bitmap.createBitmap(image,crop.left,crop.top,crop.width(),crop.height());if(cropped!=image)image.recycle();}
-                if(before.question==null){cropped=ScreenReader.isolateOptionBodies(image,freshForeground());if(cropped!=image)image.recycle();}
-                final Bitmap work=cropped;recognizer().process(InputImage.fromBitmap(work,0)).addOnSuccessListener(resultText->{if(!active(job))return;try{List<QuestionParser.Line> lines=ScreenReader.ocrLines(resultText);lastOcrLines=Collections.unmodifiableList(new ArrayList<>(lines.subList(0,Math.min(160,lines.size()))));Question result;if(before.question==null){try{ocrCandidate=ScreenReader.bindOcrRows(freshForeground(),lines,before.width,before.height);result=ocrCandidate.question;}catch(Exception noRows){RunJournal.add("OCR 选项行核对："+safeMessage(noRows));result=QuestionParser.parse(lines,false);}}else result=QuestionParser.parse(lines,false);if(before.question!=null){result=OcrBinding.bind(before.question,result);if(result.choice()){List<OcrGeometry.Box> rows=new ArrayList<>();for(Rect row:before.rows)rows.add(box(row));OcrGeometry.verify(lines,rows,box(before.crop),box(before.viewport));}}verifyOcrSnapshot(job,before);if(active(job))ready.accept(result);}catch(Exception error){if(!active(job))return;try{if(visualReady!=null&&before.question==null){verifyOcrSnapshot(job,before);String type=QuestionParser.visualHeading(lastOcrLines);if(type!=null&&ScreenReader.hasQuestionImages(freshForeground())){RunJournal.add("OCR 已确认唯一题型，公式保留为原图继续识题。");captureVisual(job,type,null,ScreenReader.ocrHeading(lastOcrLines,type),visualReady,failed);return;}}}catch(Exception changed){failed.accept(safeMessage(changed));return;}failed.accept(safeMessage(error));}}).addOnFailureListener(error->{if(active(job)){ServiceHealth.failure(this,error);failed.accept("截图文字识别失败，请查看诊断信息。");}}).addOnCompleteListener(task->work.recycle());
+                boolean hasImages = visualReady != null && before.question == null && ScreenReader.hasQuestionImages(freshForeground());
+                if(before.question==null && !hasImages){cropped=ScreenReader.isolateOptionBodies(image,freshForeground());if(cropped!=image)image.recycle();}
+                final Bitmap work = cropped;
+                readOcrLines(job, work, before, lines -> {
+                    try {
+                        lastOcrLines = Collections.unmodifiableList(new ArrayList<>(lines.subList(0, Math.min(160, lines.size()))));
+                        verifyOcrSnapshot(job, before);
+                        if (visualReady != null && before.question == null) {
+                            ocrPosition = ScreenReader.sequencePosition(freshForeground(), before.width, before.height, lines);
+                            if (!ocrPosition.isEmpty()) RunJournal.add("已核对题号 " + ocrPosition);
+                            if (QuestionParser.visualHeading(lines) == null
+                                    && ScreenReader.recoverJudgment(freshForeground(), lines, ocrPosition, before.viewport)) {
+                                RunJournal.add("题型文字不清，已通过题号和两行相反的判断选项核对题型。");
+                            }
+                        }
+                        if (hasImages) {
+                            String type = QuestionParser.visualHeading(lines);
+                            if (type == null) throw new Exception("未能核对图片题的题型，请完整显示题目上方的题型。");
+                            ScreenReader.VisualTarget target = locateVisual(type, null, ScreenReader.ocrHeading(lines, type),
+                                    before.width, before.height);
+                            visualReady.accept(decodeVisual(work, target));
+                            return;
+                        }
+                        Question result;
+                        if (before.question == null) {
+                            try {
+                                ocrCandidate = ScreenReader.bindOcrRows(freshForeground(), lines, before.width, before.height);
+                                result = ocrCandidate.question;
+                            } catch (Exception noRows) {
+                                RunJournal.add("OCR 选项行核对：" + safeMessage(noRows));
+                                result = QuestionParser.parse(lines, false);
+                            }
+                        } else {
+                            result = OcrBinding.bind(before.question, QuestionParser.parse(lines, false));
+                            if (result.choice()) {
+                                List<OcrGeometry.Box> rows = new ArrayList<>();
+                                for (Rect row : before.rows) rows.add(box(row));
+                                OcrGeometry.verify(lines, rows, box(before.crop), box(before.viewport));
+                            }
+                        }
+                        if (active(job)) ready.accept(result);
+                    } catch (Exception error) {
+                        if (active(job)) failed.accept(safeMessage(error));
+                    }
+                }, failed);
             }catch(Exception|LinkageError error){if(!cropped.isRecycled())cropped.recycle();if(cropped!=image&&!image.isRecycled())image.recycle();if(active(job)){ServiceHealth.failure(this,error);failed.accept(error instanceof Exception?safeMessage((Exception)error):"文字识别初始化失败，请查看诊断。");}}
         });
     }
+    // Keep the source alive through the optional second pass. Only the original pixels
+    // are used for image questions, never the contrast-adjusted header.
+    private void readOcrLines(long job, Bitmap work, OcrCaptureSnapshot before,
+            java.util.function.Consumer<List<QuestionParser.Line>> ready, java.util.function.Consumer<String> failed) {
+        recognizer().process(InputImage.fromBitmap(work, 0)).addOnCompleteListener(task -> {
+            Bitmap header = null;
+            boolean readingHeader = false;
+            try {
+                if (!active(job)) return;
+                if (!task.isSuccessful()) {
+                    if (task.getException() != null) ServiceHealth.failure(this, task.getException());
+                    failed.accept("截图文字识别失败，请查看诊断信息。");
+                    return;
+                }
+                List<QuestionParser.Line> lines = ScreenReader.ocrLines(task.getResult());
+                if (before.question != null || before.viewport.isEmpty() || QuestionParser.visualHeading(lines) != null) {
+                    ready.accept(lines);
+                    return;
+                }
+                Rect band = new Rect(before.viewport);
+                band.bottom = Math.min(band.bottom, band.top + Math.max(1, band.width() / 5));
+                band.right = band.left + Math.max(1, band.width() * 3 / 4);
+                int scale = band.width() < 650 ? 2 : 1;
+                header = Bitmap.createBitmap(band.width() * scale, band.height() * scale, Bitmap.Config.ARGB_8888);
+                Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+                paint.setColorFilter(new ColorMatrixColorFilter(new float[]{
+                        2,0,0,0,-235, 0,2,0,0,-235, 0,0,2,0,-235, 0,0,0,1,0}));
+                new Canvas(header).drawBitmap(work, band, new Rect(0, 0, header.getWidth(), header.getHeight()), paint);
+                final Bitmap enlarged = header;
+                RunJournal.add("正在放大并增强题型区域，重新核对题型。");
+                recognizer().process(InputImage.fromBitmap(enlarged, 0)).addOnCompleteListener(second -> {
+                    try {
+                        if (!active(job)) return;
+                        if (second.isSuccessful()) {
+                            List<QuestionParser.Line> retry = ScreenReader.ocrLines(second.getResult());
+                            QuestionParser.mergeHeading(lines, retry, band.left, band.top, scale);
+                        }
+                        ready.accept(lines);
+                    } catch (Exception error) {
+                        if (active(job)) failed.accept(safeMessage(error));
+                    } finally {
+                        enlarged.recycle();
+                        work.recycle();
+                    }
+                });
+                readingHeader = true;
+            } catch (Exception error) {
+                if (active(job)) failed.accept(safeMessage(error));
+            } finally {
+                if (!readingHeader) {
+                    if (header != null) header.recycle();
+                    work.recycle();
+                }
+            }
+        });
+    }
+
     private interface ImageCallback {void accept(Bitmap image);}
     private void captureImage(long job,ImageCallback callback){
         captureImage(job,callback,0);
@@ -698,7 +910,7 @@ public final class StudyService extends AccessibilityService {
     private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token) throws Exception {return resolveAnswer(settings,question,picture,token,false);}
     private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token,boolean recordLast) throws Exception {token.check();String provider=settings.optString("provider","deepseek"),scope,account=settings.optString("activeAccount"),model=settings.optString("chatgptModel");JSONObject profiles=settings.optJSONObject("apiProfiles"),profile=profiles==null?null:profiles.optJSONObject(provider);ModelClient client=new ModelClient(new RetryTransport(Net.HTTP));if("chatgpt".equals(provider))scope="chatgpt:"+account+":"+model;else{if(profile==null)throw new Exception("请在助手设置中保存 API Key 和模型。");scope=client.namespace(profile);}String answer=app.cache.get(question,scope);boolean cached=answer!=null;if(!cached){VisionInput.requireImage(question,picture);if(question.visual()&&!settings.optBoolean("visionInput",false))throw new VisionPermissionRequired();singleModelRequests.incrementAndGet();answer="chatgpt".equals(provider)?app.chatgpt.solve(account,model,question,picture,token):client.solve(profile,question,picture,token);}token.check();String latest;if(recordLast){latest=app.cache.putAndRecordLast(question,scope,answer);}else{app.cache.put(question,scope,answer,false);String readBack=app.cache.get(question,scope);latest=readBack==null?answer:readBack;}return new ResolvedAnswer(latest,scope,cached);}
     private void prepareVisualBatch(long job,Question source,int next,List<Question> raw,List<Question> ready){ensureVisible(job,source,0,()->captureVisual(job,source.type,source,frame->{Question q=frame.question;VisionInput picture=currentVision;if(batchMode==BatchMode.OCR_PREVIEW||batchMode==BatchMode.CACHED){try{addPrepared(q,source,ready);currentVision=null;prepareBatch(job,raw,next,ready);}catch(Exception error){done(job,safeMessage(error));}return;}Net.Cancel token=cancellation;app.worker.execute(()->{try{ResolvedAnswer result=resolveAnswer(app.store.read(),q,picture,token);handler.post(()->{if(!active(job))return;try{if(result.cached)singleCacheHits++;addPrepared(q,source,ready);currentVision=null;prepareBatch(job,raw,next,ready);}catch(Exception error){done(job,safeMessage(error));}});}catch(VisionPermissionRequired consent){handler.post(()->{if(active(job)){current=q;currentVision=picture;offerVision(job);}});}catch(Exception error){handler.post(()->{if(active(job)){batchSkipped++;RunJournal.add("图片题未取得完整答案："+safeMessage(error));currentVision=null;prepareBatch(job,raw,next,ready);}});}});},error->{if(active(job)){batchSkipped++;RunJournal.add(error);prepareBatch(job,raw,next,ready);}}),error->{if(active(job)){batchSkipped++;RunJournal.add(error);prepareBatch(job,raw,next,ready);}});}
-    private void offerVision(long job){BatchMode continueBatch=batchRunning?batchMode:null;boolean continueSequence=sequential,answerOnly=searchOnly;done(job,"图片题已定位。看图解题需将下方题目裁图发送给你选择的支持图像输入的模型。");LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(8),dp(16),dp(8));content.addView(text("仅发送本题裁图，不发送整屏、账号或其他题目；沿用当前模型配置。可在设置中关闭。模型需支持图像输入，图片会计入该服务用量。",13));Bitmap preview=null;try{byte[] bytes=java.util.Base64.getDecoder().decode(currentVision.base64);preview=BitmapFactory.decodeByteArray(bytes,0,bytes.length);ImageView view=new ImageView(this);view.setAdjustViewBounds(true);view.setImageBitmap(preview);content.addView(view,new LinearLayout.LayoutParams(-1,dp(180)));}catch(Exception ignored){}final Bitmap shown=preview;android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("启用图片 / 公式识题").setView(content).setNegativeButton("暂不启用",null).setPositiveButton("允许题目裁图并继续",(d,w)->{try{app.store.change(r->r.put("visionInput",true));handler.postDelayed(()->{if(foreground()==null){message("图片识题已启用，请回到学习通后重新开始。");return;}if(continueBatch!=null)startBatch(continueBatch);else if(continueSequence)startSequence();else beginProtected(()->startSingleInternal(false,answerOnly));},300);}catch(Exception error){message(safeMessage(error));}}).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);dialog.setOnDismissListener(d->{menuVisible=false;if(shown!=null&&!shown.isRecycled())shown.recycle();});menuVisible=true;dialog.show();}
+    private void offerVision(long job){BatchMode continueBatch=batchRunning?batchMode:null;boolean continueSequence=sequential,answerOnly=searchOnly,limited=sequential&&limitThisRun;done(job,"图片题已定位。看图解题需将下方题目裁图发送给你选择的支持图像输入的模型。");LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(8),dp(16),dp(8));content.addView(text("仅发送本题裁图，不发送整屏、账号或其他题目；沿用当前模型配置。可在设置中关闭。模型需支持图像输入，图片会计入该服务用量。",13));Bitmap preview=null;try{byte[] bytes=java.util.Base64.getDecoder().decode(currentVision.base64);preview=BitmapFactory.decodeByteArray(bytes,0,bytes.length);ImageView view=new ImageView(this);view.setAdjustViewBounds(true);view.setImageBitmap(preview);content.addView(view,new LinearLayout.LayoutParams(-1,dp(180)));}catch(Exception ignored){}final Bitmap shown=preview;android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("启用图片 / 公式识题").setView(content).setNegativeButton("暂不启用",null).setPositiveButton("允许题目裁图并继续",(d,w)->{try{app.store.change(r->r.put("visionInput",true));handler.postDelayed(()->{if(epoch!=job||working||preparingWork)return;if(foreground()==null){message("图片识题已启用，请回到学习通后重新开始。");return;}if(continueBatch!=null)startBatch(continueBatch);else if(continueSequence){limitNextRun=limited;startSequence();}else beginProtected(()->startSingleInternal(false,answerOnly));},300);}catch(Exception error){message(safeMessage(error));}}).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);dialog.setOnDismissListener(d->{menuVisible=false;if(shown!=null&&!shown.isRecycled())shown.recycle();});menuVisible=true;dialog.show();}
     private String safeMessage(Exception e){String text=e.getMessage();return text==null||text.length()>500?"操作未完成，请检查网络和模型设置后重试。":text;}
     private ScreenReader.Frame matching() throws Exception {if(!currentFromNodes)throw new Exception("截图识题尚不能核对选中状态，请人工填写。");Question source=currentNativeSource==null?current:currentNativeSource;ScreenReader.Frame f=nativeViewportMode?nativeFrame():(currentFromBatch?ScreenReader.visible(freshForeground(),source,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels):frame());if(!source.snapshot().equals(f.question.snapshot()))throw new Exception("题目或选项已变化，已停止填写。请重新识题。");return currentNativeSource==null?f:f.decoded(current);}
     private interface ChoiceCallback {void accept(ScreenReader.Frame frame,List<Boolean> states);}
@@ -786,7 +998,19 @@ public final class StudyService extends AccessibilityService {
         final Question expected=current;final Question raw=currentFromBatch?currentNativeSource:null;final ScreenReader.VisualTarget before;
         try{if(currentFromBatch&&(currentVision==null||!current.snapshot().equals(currentVisionQuestion))){captureVisual(job,current.type,raw,f->{try{if(!expected.snapshot().equals(f.question.snapshot()))throw new Exception("待填写的图片题内容已变化，请重新识题。");verifyVisualAction(job,ready);}catch(Exception error){done(job,safeMessage(error));}},error->done(job,error));return;}}catch(Exception error){done(job,safeMessage(error));return;}
         try{if(currentVisualTarget==null||currentVision==null||!current.snapshot().equals(currentVisionQuestion))throw new Exception("题目裁图已失效，请重新识题。");before=locateVisual(expected.type,raw,currentVisualTarget.headingProof,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);currentVisualTarget.verifyIdentity(before);}catch(Exception error){done(job,safeMessage(error));return;}
-        captureImage(job,image->{try{ScreenReader.VisualTarget now=locateVisual(expected.type,raw,before.headingProof,image.getWidth(),image.getHeight());before.verify(now);List<String> digests=new ArrayList<>();for(Rect b:now.imageBounds){Bitmap part=Bitmap.createBitmap(image,b.left,b.top,b.width(),b.height());try{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();if(!part.compress(Bitmap.CompressFormat.PNG,100,out))throw new Exception("公式图片未能复核。");digests.add(VisionInput.fingerprint(out.toByteArray()));}finally{if(part!=image&&!part.isRecycled())part.recycle();}}VisionInput.verifyContent(expected,now.frame.sourceQuestion,digests);if(!active(job)||current!=expected)return;ready.run();}catch(Exception error){if(active(job))done(job,safeMessage(error));}finally{if(!image.isRecycled())image.recycle();}});
+        captureImage(job, image -> {
+            try {
+                ScreenReader.VisualTarget now = locateVisual(expected.type, raw, before.headingProof,
+                        image.getWidth(), image.getHeight());
+                before.verify(now);
+                VisionInput.verifyContent(expected, now.frame.sourceQuestion, visualDigests(image, now));
+                if (active(job) && current == expected) ready.run();
+            } catch (Exception error) {
+                if (active(job)) done(job, safeMessage(error));
+            } finally {
+                if (!image.isRecycled()) image.recycle();
+            }
+        });
     }
     private void apply(long job,int index){if(current!=null&&current.choice())applyVerified(job,index);else verifyVisualAction(job,()->applyVerified(job,index));}
     private void applyVerified(long job,int index){
@@ -857,7 +1081,7 @@ public final class StudyService extends AccessibilityService {
         if(hide)handler.postDelayed(runTap,150);else runTap.run();
     }
     private void restoreGesture(long job){if(job==epoch&&takingGesture){takingGesture=false;setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);}}
-    private void stopWork(){epoch++;cancellation.cancel();preparingWork=false;working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;takingScreenshot=false;takingGesture=false;nextUsedNativeClick=false;nextRetriedTap=false;nextTapFallbackTriggered=false;sessionPrefersTapForNext=false;sessionPrefersTapForOption=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";endProtection();if(run!=null){run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);}setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);message("已停止；答案和已填写内容保留。核对页面后可重新开始。");}
+    private void stopWork(){epoch++;sequentialAdvancing=false;pageWait=null;cancellation.cancel();preparingWork=false;working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;takingScreenshot=false;takingGesture=false;nextUsedNativeClick=false;nextRetriedTap=false;nextTapFallbackTriggered=false;sessionPrefersTapForNext=false;sessionPrefersTapForOption=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";endProtection();if(run!=null){run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);}setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);message("已停止；答案和已填写内容保留。核对页面后可重新开始。");}
     public void correction(Question q,String answer){try{batchCompleted.remove(q.snapshot());batchAnswers.put(q.snapshot(),q.validateAnswer(answer));if(current!=null&&current.snapshot().equals(q.snapshot())){currentAnswer=answer;answerView.setText("纠正答案："+answer);}}catch(Exception ignored){}}
     public void onAnswerLibraryChanged(){if(working)stopWork();currentAnswer=null;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";batchAnswers.clear();batchCompleted.clear();if(answerView!=null)answerView.setText("答案库已更新，请重新读取缓存或搜题。");message("答案库已同步，旧的内存答案已失效。");}
     @Override protected void dump(FileDescriptor fd,PrintWriter writer,String[] args){

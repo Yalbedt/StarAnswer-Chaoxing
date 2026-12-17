@@ -12,6 +12,34 @@ public final class SequentialPacing {
     public static final long NEXT_FIRST_POLL_DELAY_MS = 140L;
     public static final long NEXT_POLL_INTERVAL_MS = 120L;
     public static final int NEXT_POLL_MAX_ATTEMPTS = 70;
+    static final long NEXT_TIMEOUT_MS = 12000L;
+
+    static final class PageWait {
+        private final long started;
+        private String failure = "";
+        private int repeats;
+
+        PageWait(long now) { started = now; }
+
+        boolean expired(long now, int attempts) {
+            return now - started >= NEXT_TIMEOUT_MS || attempts >= NEXT_POLL_MAX_ATTEMPTS;
+        }
+
+        boolean repeatedFailure(String message) {
+            repeats = failure.equals(message) ? repeats + 1 : 1;
+            failure = message;
+            return repeats >= 3;
+        }
+
+        void observed() {
+            failure = "";
+            repeats = 0;
+        }
+
+        String reason() {
+            return failure.isEmpty() ? "未确认题目内容或题号发生变化，请核对当前页面。" : failure;
+        }
+    }
     public static final int NEXT_NATIVE_RETRY_ATTEMPTS = 3;
     public static final int OCR_GRACE_POLLS = 6;
 
@@ -66,7 +94,7 @@ public final class SequentialPacing {
             if (liveNativeStates.size() != optionCount) return false;
             for (int i = 0; i < optionCount; i++) {
                 Boolean nativeState = liveNativeStates.get(i);
-                if (nativeState != null && !nativeState.equals(cachedStates.get(i))) return false;
+                if (nativeState == null || !nativeState.equals(cachedStates.get(i))) return false;
             }
         }
         return true;

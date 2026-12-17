@@ -22,6 +22,26 @@ public final class SequentialGuard {
         if(!match.matches())throw new IllegalArgumentException("顶部题号不是完整的 n/total，已停止连续处理。");
         return new Position(Integer.parseInt(match.group(1)),Integer.parseInt(match.group(2)));
     }
+    // A fraction in the question is never a progress counter. Require the answer-card anchor.
+    static String footerPosition(List<QuestionParser.Line> lines, int center, int top, int height) {
+        String found = "";
+        for (QuestionParser.Line line : lines) {
+            if (line.editable || Math.abs((line.left + line.right) / 2 - center) > height
+                    || line.bottom > top + height / 4 || line.top < top - 2 * height) continue;
+            String text = Normalizer.normalize(line.text, Normalizer.Form.NFKC).trim();
+            if (!POSITION.matcher(text).matches()) continue;
+            Position position;
+            try {
+                position = parsePosition(text);
+            } catch (IllegalArgumentException invalid) {
+                return "";
+            }
+            if (!found.isEmpty() && !found.equals(position.toString())) return "";
+            found = position.toString();
+        }
+        return found;
+    }
+
     private final Set<String> seen=new LinkedHashSet<>(),completed=new LinkedHashSet<>();
     private String current;
     private Position currentPosition;

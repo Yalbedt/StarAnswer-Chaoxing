@@ -19,6 +19,19 @@ public class CoreTest {
     interface Checked {void run() throws Exception;}
     static void rejects(Checked code) throws Exception {try{code.run();fail("Expected rejection");}catch(AssertionError e){throw e;}catch(Exception expected){}}
     static Question single(){return new Question("下面哪项符合条件？","单选题",Arrays.asList("甲","乙","丙"),0);}
+    @Test public void damagedSavedSelectionDoesNotBlockNewResults() throws Exception {
+        Memory memory = new Memory();
+        AnswerCache cache = new AnswerCache(memory);
+        String key = single().identity();
+        memory.change(root -> {
+            root.put("corrections", new JSONObject().put(key,
+                    new JSONObject().put("selected", new JSONArray().put(42))));
+            root.put("answers", new JSONObject().put("model:" + key, new JSONObject()));
+        });
+        assertNull(cache.get(single(), "model"));
+        assertEquals("B", cache.putAndRecordLast(single(), "model", "B"));
+        assertEquals("B", cache.get(single(), "model"));
+    }
     static Question multi(){return new Question("请选择所有符合条件的项目。","多选题",Arrays.asList("甲","乙","丙"),0);}
     static List<QuestionParser.Line> lines(String... texts){List<QuestionParser.Line> out=new ArrayList<>();for(int i=0;i<texts.length;i++)out.add(new QuestionParser.Line(texts[i],0,i*50,100,i*50+40,false));return out;}
     static JSONObject settings(String format) throws Exception{return new JSONObject().put("base","https://example.test/v1").put("format",format).put("model","test-model").put("key","synthetic-test-key").put("maxTokens",1000);}
@@ -63,6 +76,7 @@ public class CoreTest {
                 if(radius<40&&(radius>37||(selected!=letter)))pixels[(top+y)*width+x]=0xff149afa;
             }
             assertEquals(Boolean.valueOf(selected),ChoiceVisualState.circleAt(pixels,width,height,0,top,size));
+            assertEquals(Boolean.valueOf(selected),ChoiceVisualState.classifyMarker(pixels,width,height,0,top-1,size,size+3));
             assertNull(ChoiceVisualState.circleAt(pixels,width,height,0,0,size));
         }
     }

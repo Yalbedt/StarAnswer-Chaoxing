@@ -17,15 +17,67 @@ public final class QuestionParser {
         for(String name:Arrays.asList("判断正误题","判断题"))TYPES.put(name,"判断题");
         TYPES.put("填空题","填空题");
         for(String name:Arrays.asList("简答题","论述题","问答题","计算题","解答题","证明题","翻译题","名词解释题","名词解释","作文题","写作题"))TYPES.put(name,"简答题");
-        List<String> names=new ArrayList<>();for(String name:TYPES.keySet())names.add(Pattern.quote(name));
-        names.add("单选"); names.add("多选");
+        List<String> names = new ArrayList<>();
+
         TYPES.put("单选","单选题"); TYPES.put("多选","多选题");
-        HEADER=Pattern.compile("^\\s*(?:(?:第\\s*)?\\p{Nd}+\\s*(?:[.、．]|题)?\\s*)?[（(【\\[]?\\s*("+String.join("|",names)+")(?:\\s*[,，]?\\s*\\p{Nd}+(?:[.．]\\p{Nd}+)?\\s*分(?=[\\s）)】\\]:：]|$))?(?:\\s*[）)】\\]]\\s*|(?=\\s|[:：（(]|$))\\s*[:：]?\\s*");
+        for (String name : TYPES.keySet()) {
+            List<String> letters = new ArrayList<>();
+            for (char c : name.toCharArray()) letters.add(Pattern.quote(String.valueOf(c)));
+            names.add(String.join("\\s*", letters));
+        }
+        HEADER=Pattern.compile("^\\s*(?:(?:第\\s*)?\\p{Nd}+\\s*(?:[.,，、．。·:：)）]|题)?\\s*)?[（(【\\[]?\\s*("+String.join("|",names)+")(?:\\s*[,，]?\\s*\\p{Nd}+(?:[.．]\\p{Nd}+)?\\s*分(?=[\\s）)】\\]:：]|$))?(?:\\s*[）)】\\]]\\s*|(?=\\s|[:：（(]|$))\\s*[:：]?\\s*");
     }
     private static Matcher header(String text){return HEADER.matcher((text==null?"":text).replace('\u00a0',' ').replace('\u3000',' '));}
+    private static String matchedType(Matcher match) {
+        return TYPES.get(match.group(1).replaceAll("\\s+", ""));
+    }
+
+    // Join adjacent OCR fragments only when the entire result forms a known heading.
+    static List<Line> joinHeadingFragments(List<Line> raw) {
+        List<Line> lines = new ArrayList<>(raw);
+        lines.sort(Comparator.comparingInt(l -> l.left));
+        for (int i = 0; i < lines.size(); i++) {
+            Line joined = lines.get(i);
+            if (joined.editable || joined.text.length() > 15) continue;
+            List<Line> fragments = new ArrayList<>();
+            for (int j = i + 1; j < lines.size() && fragments.size() < 7; j++) {
+                Line next = lines.get(j);
+                int gap = next.left - joined.right;
+                if (gap > joined.bottom - joined.top) break;
+                if (gap < -4 || next.editable || !sameRow(joined, next)) continue;
+                if (next.text.length() > 15 || isHeading(joined.text) && isHeading(next.text)) break;
+                joined = new Line(joined.text + next.text, joined.left, Math.min(joined.top, next.top),
+                        next.right, Math.max(joined.bottom, next.bottom), false);
+                fragments.add(next);
+                if (header(joined.text).matches()) {
+                    lines.set(i, joined);
+                    lines.removeAll(fragments);
+                    i--;
+                    break;
+                }
+            }
+        }
+        lines.sort(Comparator.comparingInt((Line l) -> l.top).thenComparingInt(l -> l.left));
+        return lines;
+    }
+
+    static void mergeHeading(List<Line> original, List<Line> enlarged, int left, int top, int scale) throws Exception {
+        String type = visualHeading(enlarged);
+        if (type == null) return;
+        for (Line line : enlarged) {
+            if (!type.equals(headingType(line.text))) continue;
+            Line heading = new Line(line.text, left + line.left / scale, top + line.top / scale,
+                    left + line.right / scale, top + line.bottom / scale, false);
+            original.removeIf(old -> !old.editable && sameRow(old, heading)
+                    && old.left < heading.right && old.right > heading.left);
+            original.add(heading);
+            return;
+        }
+    }
+
     /** Share heading recognition with native tree discovery; do not limit long passages to 180 characters. */
     public static boolean isHeading(String text){return header(text).find();}
-    public static String headingType(String text){Matcher m=header(text);return m.find()?TYPES.get(m.group(1)):null;}
+    public static String headingType(String text){Matcher m=header(text);return m.find()?matchedType(m):null;}
     public static String canonicalType(String type){if ("单选".equals(type)||"多选".equals(type))return null;return TYPES.get(java.text.Normalizer.normalize(type==null?"":type.trim(),java.text.Normalizer.Form.NFKC));}
     /** OCR may identify the heading even when a formula cannot be transcribed as text. */
     public static String visualHeading(List<Line> raw) throws Exception {
@@ -65,7 +117,7 @@ public final class QuestionParser {
         List<Line> lines=ordered(raw);
         List<String> texts=new ArrayList<>();int inputs=0;for(Line line:lines){if(line.editable){inputs++;continue;}String text=Question.clean(line.text);if(text.isEmpty())continue;if(texts.isEmpty()||!texts.get(texts.size()-1).equals(text))texts.add(text);}
         int start=-1,headers=0;String type="";
-        for(int i=0;i<texts.size();i++){Matcher m=header(texts.get(i));if(m.find()){headers++;if(start<0){start=i;type=TYPES.get(m.group(1));}}}
+        for(int i=0;i<texts.size();i++){Matcher m=header(texts.get(i));if(m.find()){headers++;if(start<0){start=i;type=matchedType(m);}}}
         if(headers>1)throw new Exception("当前显示了多道题，请只显示一道完整题目后再试。");
         if(start<0)throw new IncompleteText("没有识别到题型，请完整显示题目；也可导入截图并手动核对。");
         boolean choiceType="单选题".equals(type)||"多选题".equals(type)||"判断题".equals(type);

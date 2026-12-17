@@ -118,9 +118,9 @@ public final class SequentialViewport {
                             for(Map.Entry<Integer,Bitmap> entry:crops.entrySet()){Bitmap crop=entry.getValue();int[] pixels=new int[crop.getWidth()*crop.getHeight()];crop.getPixels(pixels,0,crop.getWidth(),0,0,crop.getWidth(),crop.getHeight());Rect row=plan.regions.get(entry.getKey());
                                 Rect marker=initial.frame.optionMarker(entry.getKey());
                                 Boolean state=null;
-                                if(marker!=null && row.contains(marker) && marker.width()==marker.height()){
-                                    state=ChoiceVisualState.circleAt(pixels,crop.getWidth(),crop.getHeight(),
-                                            marker.left-row.left,marker.top-row.top,marker.width());
+                                if (marker != null && row.contains(marker)) {
+                                    state = ChoiceVisualState.classifyMarker(pixels, crop.getWidth(), crop.getHeight(),
+                                            marker.left - row.left, marker.top - row.top, marker.width(), marker.height());
                                 }
                                 if(state==null)state=ChoiceVisualState.classify(pixels,crop.getWidth(),crop.getHeight());
                                if(state==null)throw new Exception("当前选项样式无法可靠核对，请人工确认。");found.put(entry.getKey(),state);crop.recycle();}
