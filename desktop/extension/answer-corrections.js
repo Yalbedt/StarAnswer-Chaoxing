@@ -126,9 +126,27 @@
       options: options.map(o => o.text), blankCount: Number(question.blankCount) || 0,
       ...(question.imageKey?{imageKey:question.imageKey}:{}),value, source: ['platform','graded'].includes(source) ? source : 'manual', updatedAt: new Date().toISOString()};
   }
+  // Index only explicit snapshots. The writer mutates ordinary arrays in place.
+  const recordIndexes = new WeakMap();
+  function indexed(records) {
+    if (recordIndexes.has(records)) return records;
+    const snapshot = Object.freeze(Array.isArray(records) ? records.slice() : []);
+    const index = new Map();
+    for (const record of snapshot) {
+      if (!record || typeof record.key !== 'string') continue;
+      const id = recordKey(record);
+      if (!index.has(id)) index.set(id, []);
+      index.get(id).push(record);
+    }
+    recordIndexes.set(snapshot, index);
+    return snapshot;
+  }
   function lookup(records, question, context) {
+    if (!Array.isArray(records) || !records.length) return null;
     const expected = key(question, context);
-    const entries = (Array.isArray(records) ? records : []).filter(r => r && r.scope === context && recordKey(r) === expected);
+    const index = recordIndexes.get(records);
+    const entries = index ? (index.get(expected) || []).filter(r=>r.scope===context)
+      : records.filter(r => r && r.scope === context && recordKey(r) === expected);
     if (!entries.length) return null;
     const rejectedChoices = entries.flatMap(r => r.rejected || []);
     const excluded = new Set(rejectedChoices.map(texts => JSON.stringify(texts)));
@@ -200,6 +218,8 @@
   }
   function reconcileCache(cache, records, context, seedNamespace) {
     const updated={...cache};let changed=0;
+    records=indexed(records);
+    if (!records.length) return {cache:updated,changed};
     for(const cacheKey of Object.keys(updated)) {
       try {
         const [type,title,options,blankCount,namespace,imageKey]=JSON.parse(cacheKey);
@@ -240,6 +260,6 @@
     return receipt;
   }
   globalThis.XxtAnswerCorrections = Object.freeze({STORAGE_KEY, normalize, typeOf, scope, key, recordKey, preferredRecord,
-    judgementMeaning, optionsOf, create, lookup, resolve, allowsAlternative, sameValue, questionOf, matchesCacheScope, reconcileCache,
+    judgementMeaning, optionsOf, create, indexed, lookup, resolve, allowsAlternative, sameValue, questionOf, matchesCacheScope, reconcileCache,
     readReceipts, rememberReceipt, sharedReceiptStore, withApiScope});
 })();

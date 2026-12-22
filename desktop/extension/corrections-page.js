@@ -1,8 +1,13 @@
 (() => {
   'use strict';
   if(document.getElementById('xxt-correction-review')) return;
+  const homework=location.pathname==='/mooc-ans/mooc2/work/view';
+  if (!homework && location.pathname.startsWith('/mooc-ans/mooc2/work/')) return;
+  const paper=homework?'作业':'试卷', thisPaper=homework?'本次作业':'本卷';
+  const submission=homework?'提交':'交卷';
+  const {selector}=globalThis.XxtPublishedAnswers;
   const C=globalThis.XxtAnswerCorrections;
-  const PLUGIN_VERSION = globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.32';
+  const PLUGIN_VERSION = globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.39';
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
   const UI_THEME_ORDER = ['auto', 'light', 'paper', 'dark'];
   const UI_THEME_META = {
@@ -24,7 +29,7 @@
   panel.innerHTML=`
     <div class="xxt-review-header">
       <div class="xxt-review-title-wrap">
-        <h3>试卷答案纠正</h3>
+        <h3>${paper}答案纠正</h3>
         <span class="xxt-review-ver">v${PLUGIN_VERSION}</span>
       </div>
       <div class="xxt-review-head-actions">
@@ -34,20 +39,20 @@
       </div>
     </div>
     <div class="xxt-review-body">
-      <p class="xxt-review-intro">把本卷确定的正确答案存到本机，下次再遇到同题（即使选项打乱）会直接填，不会改动当前已交试卷。</p>
+      <p class="xxt-review-intro">把${thisPaper}确定的正确答案存到本机，下次再遇到同题（即使选项打乱）会直接填，不会改动当前已交${paper}。</p>
       <div class="xxt-review-stats">
-        <div class="xxt-stat-card" title="试卷已公布答案，或根据得分已确认正确的题数"><strong id="xxt-stat-verified">0</strong><span>可存入正解</span></div>
-        <div class="xxt-stat-card xxt-stat-warn" title="本次交卷答错，或与正确答案不一致的题数"><strong id="xxt-stat-diff">0</strong><span>答错 / 有出入</span></div>
-        <div class="xxt-stat-card" title="试卷没公布答案且扣分了，需你手动确认的题数"><strong id="xxt-stat-pending">0</strong><span>需手动确认</span></div>
+        <div class="xxt-stat-card" title="${paper}已公布答案，或根据得分已确认正确的题数"><strong id="xxt-stat-verified">0</strong><span>可存入正解</span></div>
+        <div class="xxt-stat-card xxt-stat-warn" title="本次${submission}答错，或与正确答案不一致的题数"><strong id="xxt-stat-diff">0</strong><span>答错 / 有出入</span></div>
+        <div class="xxt-stat-card" title="${paper}没公布答案且扣分了，需你手动确认的题数"><strong id="xxt-stat-pending">0</strong><span>需手动确认</span></div>
       </div>
       <p id="xxt-review-summary" class="xxt-review-meta"></p>
       <p id="xxt-review-saved" class="xxt-review-meta"></p>
       <div class="xxt-review-sub-row">
         <button id="xxt-review-toggle" type="button" aria-expanded="false" title="展开看看哪些题答错了，以及正确选项是什么">查看错题明细</button>
-        <button id="xxt-review-cache" type="button" aria-expanded="false" title="展开查看这张卷子有哪些题已经存进本机，以及存的答案是什么">查看本机已存</button>
+        <button id="xxt-review-cache" type="button" aria-expanded="false" title="展开查看本页有哪些题已经存进本机，以及存的答案是什么">查看本机已存</button>
       </div>
-      <button id="xxt-review-import" type="button" class="xxt-review-primary">一键记下本卷正确答案</button>
-      <label class="xxt-review-switch"><input type="checkbox" id="xxt-review-auto"><span>以后打开已交卷页面时，自动记下正确答案</span></label>
+      <button id="xxt-review-import" type="button" class="xxt-review-primary">一键记下${thisPaper}正确答案</button>
+      <label class="xxt-review-switch"><input type="checkbox" id="xxt-review-auto"><span>以后打开${homework?'作业详情页':'已交卷页面'}时，自动记下正确答案</span></label>
       <div id="xxt-review-wrong" hidden></div>
       <div id="xxt-review-saved-list" hidden></div>
       <p id="xxt-review-pending" class="xxt-review-note"></p>
@@ -72,7 +77,7 @@
         </div>
       </details>
       <div id="xxt-review-status" role="status"></div>
-      <p class="xxt-review-foot">说明：以上只更新本机纠错记录，绝不会改动你已提交的试卷。</p>
+      <p class="xxt-review-foot">说明：以上只更新本机纠错记录，绝不会改动你已提交的${paper}。</p>
     </div>`;
   document.body.appendChild(panel);
   const entry=document.createElement('button');entry.id='xxt-correction-entry';entry.type='button';
@@ -146,10 +151,10 @@
     cacheButton.textContent = savedList.hidden ? '查看本机已存' : '收起本机已存';
   }
   function friendlySkipReason(reason) {
-    if (reason === '未公布唯一的正确答案') return '试卷没公布答案，且暂无法反推';
+    if (reason === '未公布唯一的正确答案') return `${paper}没公布答案，且暂无法反推`;
     if (reason === '图片或公式题需人工核对，暂不自动导入') return '含图片或公式，需人工核对';
     if (reason === '答案含图片或公式，需核对原内容') return '答案含图片或公式，需人工核对';
-    if (reason === '答案栏没有完整内容') return '试卷答案栏为空';
+    if (reason === '答案栏没有完整内容') return `${paper}答案栏为空`;
     if (reason === '无法确认填空数量及对应位置') return '无法自动对齐填空位置，请手动录入';
     if (/^提交 .+ 得 .+ 分，本卷未公布完整答案$/.test(reason)) return reason.replace('，本卷未公布完整答案', '（未公布正解，点右侧录入）');
     return reason;
@@ -170,12 +175,30 @@
     return choices.length ? choices.map(o => o.letter + ' ' + o.text).join('、') : answer;
   }
 
-  function renderDifferences(records, scope, conflicts = []) {
+  function compareSubmissions() {
+    // A visible answer key alone tells us nothing about the student's submission.
+    const published = [];
+    let unavailable = 0;
+    for (const item of scan.items) {
+      const {question, mine, answer} = item;
+      if (!mine) { unavailable++; continue; }
+      if (mine === answer) continue;
+      try {
+        if (!C.sameValue(C.create(question,mine,''), C.create(question,answer,''))) {
+          published.push({...item, source:`${thisPaper}公布`});
+        }
+      } catch { unavailable++; }
+    }
     const rows = [
-      ...scan.items.filter(q => q.mine !== q.answer).map(q => ({...q, source:'本卷公布'})),
-      ...scan.graded.filter(q => q.changed).map(q => ({...q, source:'本卷得分核实'})),
+      ...published,
+      ...scan.graded.filter(q => q.changed).map(q => ({...q, source:`${thisPaper}得分核实`})),
       ...scan.rejected.map(q => ({...q, mine:q.answer, answer:null}))
     ].sort((a,b) => a.index - b.index);
+    return {rows, unavailable};
+  }
+
+  function renderDifferences(records, scope, conflicts = []) {
+    const {rows, unavailable} = scan.comparison;
     const sourceNames = {platform:'平台公布', graded:'得分核实', manual:'人工纠正', eliminated:'排除后唯一', ordinary:'普通答案'};
     const receipts = new Map();
     if (records) for (const row of [...C.readReceipts(), ...sharedReceipts]) {
@@ -188,7 +211,7 @@
       heading.textContent = `第${row.index}题 · ${row.question.title}`;
       const submitted = document.createElement('p');
       submitted.className = 'xxt-diff-mine';
-      submitted.textContent = '本次交卷：' + describeAnswer(row.question, row.mine) +
+      submitted.textContent = `本次${submission}：` + describeAnswer(row.question, row.mine) +
         (row.earned !== undefined ? `（${row.earned}/${row.maximum} 分）` : '');
       const next = document.createElement('p');
       let expected = row.answer;
@@ -203,7 +226,7 @@
       }
       next.className = expected ? 'xxt-diff-expect' : 'xxt-diff-pending';
       next.textContent = expected ? source + '：' + describeAnswer(row.question, expected)
-        : records ? '待核实：本次得分只能排除交卷时的组合，请手动录入正解。' : '正在核对本机纠正记录…';
+        : records ? `待核实：本次得分只能排除${submission}时的组合，请手动录入正解。` : '正在核对本机纠正记录…';
       div.append(heading, submitted, next);
       if (records) {
         const last = receipts.get(C.key(row.question, scope));
@@ -214,24 +237,26 @@
         const level = last?.confirmation === 'selected' ? '最近页面选中（平台保存未核实）' :
           sharedReceipts.includes(last) ? '本机最近确认保存' : '本站最近确认填入';
         history.textContent = seen
-          ? `${level}：${seen}（${sourceNames[last.source] || '来源未知'}，${new Date(last.at).toLocaleString('zh-CN')}）。请按时间核对是否属于本次交卷。`
+          ? `${level}：${seen}（${sourceNames[last.source] || '来源未知'}，${new Date(last.at).toLocaleString('zh-CN')}）。请按时间核对是否属于本次${submission}。`
           : '本站尚无这道题的填答回读记录。本机也未查到其他作答页的记录。';
         div.appendChild(history);
       }
       return div;
     }));
-    if (!rows.length) list.textContent = '本卷可核实的题目里，暂未发现答错或有出入的题。';
+    if (!rows.length) list.textContent = unavailable === scan.total && scan.total
+      ? '本页未读到可比对的作答记录，无法判断对错。'
+      : `${thisPaper}可核实的题目里，暂未发现答错或有出入的题。`;
   }
 
   function renderSavedList(rows, total) {
     if (!savedList) return;
     const head = document.createElement('div');
     head.className = 'xxt-saved-head';
-    head.textContent = `本卷本机已存明细（已存 ${rows.length}/${total} 题）`;
+    head.textContent = `${thisPaper}本机已存明细（已存 ${rows.length}/${total} 题）`;
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.className = 'xxt-saved-empty';
-      empty.textContent = '本卷目前还没有存进本机的答案。点上方「一键记下」或下方「手动录入」即可保存。';
+      empty.textContent = `${thisPaper}目前还没有存进本机的答案。点上方「一键记下」或下方「手动录入」即可保存。`;
       savedList.replaceChildren(head, empty);
       return;
     }
@@ -272,6 +297,7 @@
   }
 
   function updateSaved(records, scope, cache, conflicts=[]) {
+    records=C.indexed(records);
     const cached=new Set();
     const cachedAnswers=new Map();
     for(const [cacheKey,value] of Object.entries(cache)) {
@@ -298,7 +324,7 @@
       if(cached.has(key)) cacheHits++;
       if(disputed.has(key)) {
         disputedIndices.push(index);
-        savedRows.push({index, question, answer:'', sourceLabel:'存在冲突', warn:true, note:'本卷结果与已有记录不一致，请手动核对'});
+        savedRows.push({index, question, answer:'', sourceLabel:'存在冲突', warn:true, note:`${thisPaper}结果与已有记录不一致，请手动核对`});
         continue;
       }
       const hit=C.lookup(records,question,scope);
@@ -314,16 +340,16 @@
       }
       if (lost.has(index) && C.sameValue(record,C.create(question,lost.get(index).answer,scope))) {
         staleIndices.push(index);
-        savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:'该答案在本卷已扣分，点上方「一键记下」可更新'});
+        savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:`该答案在${thisPaper}已扣分，点上方「一键记下」可更新`});
         continue;
       }
       if(candidates.has(index) && !C.sameValue(record,C.create(question,candidates.get(index),scope))) {
         if(record.source==='platform' && scan.graded.some(item=>item.index===index)) {
           disputedIndices.push(index);
-          savedRows.push({index, question, answer:hit.answer, sourceLabel:'存在冲突', warn:true, note:'与本卷得分结果不一致，请核对'});
+          savedRows.push({index, question, answer:hit.answer, sourceLabel:'存在冲突', warn:true, note:`与${thisPaper}得分结果不一致，请核对`});
         } else {
           staleIndices.push(index);
-          savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:'与本卷新确认的答案不一致，点上方「一键记下」可更新'});
+          savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:`与${thisPaper}新确认的答案不一致，点上方「一键记下」可更新`});
         }
         continue;
       }
@@ -342,18 +368,18 @@
     }
     const sourceBits = [];
     const fromThisPaper = verified - historical - eliminated;
-    if (fromThisPaper > 0) sourceBits.push(`本卷确认 ${fromThisPaper} 道`);
+    if (fromThisPaper > 0) sourceBits.push(`${thisPaper}确认 ${fromThisPaper} 道`);
     if (historical > 0) sourceBits.push(`以前存过 ${historical} 道`);
     if (eliminated > 0) sourceBits.push(`排除错项得出 ${eliminated} 道`);
-    get('saved').textContent = `本卷已保存 ${verified}/${scan.total} 道核实答案，手动录入 ${manual} 道，本机缓存命中 ${cacheHits} 道。`
+    get('saved').textContent = `${thisPaper}已保存 ${verified}/${scan.total} 道核实答案，手动录入 ${manual} 道，本机缓存命中 ${cacheHits} 道。`
       + (sourceBits.length ? `\n（来源：${sourceBits.join('，')}）` : '');
     const format=indices=>indices.join('、');
     get('pending').textContent=[
       pending.size?`待核对题号：${format([...pending])}`:'',
       manualIndices.length?`仅手动录入（尚未被官方答案或满分验证）：${format(manualIndices)}`:'',
       disputedIndices.length?`答案有冲突的题号：${format(disputedIndices)}`:'',
-      staleIndices.length?`旧缓存与本卷不一致（点上方一键记下可更新）：${format(staleIndices)}`:'',
-      missingIndices.length?`本卷已确认正解但尚未存入：${format(missingIndices)}`:''
+      staleIndices.length?`旧缓存与${thisPaper}不一致（点上方一键记下可更新）：${format(staleIndices)}`:'',
+      missingIndices.length?`${thisPaper}已确认正解但尚未存入：${format(missingIndices)}`:''
     ].filter(Boolean).join('。');
     savedBadgeByIndex.clear();
     for (const row of savedRows) {
@@ -432,7 +458,7 @@
       const raw = inputEl.value;
       const proof = scan.rejected.find(r => r.index === item.index);
       if (proof && C.sameValue(C.create(item.question, raw, ''), C.create(item.question, proof.answer, ''))) {
-        status.textContent = `第 ${item.index} 题你填的这个答案在本卷已经被扣分了，请核对后再保存。`;
+        status.textContent = `第 ${item.index} 题你填的这个答案在${thisPaper}已经被扣分了，请核对后再保存。`;
         return;
       }
       void save('saveCorrection', { question: item.question, answer: raw }).then(ok => {
@@ -487,7 +513,7 @@
       const empty = document.createElement('p');
       empty.className = 'xxt-manual-empty';
       empty.textContent = scan.questions.length
-        ? '本卷没有待确认的题目，点上方「全部题目」可查看和修改任意一题。'
+        ? `${thisPaper}没有待确认的题目，点上方「全部题目」可查看和修改任意一题。`
         : '暂未读到可录入的题目。';
       manualList.replaceChildren(empty);
       questionText.textContent = '';
@@ -530,7 +556,7 @@
       if (proof) {
         const hint = document.createElement('p');
         hint.className = 'xxt-manual-proof';
-        hint.textContent = `本次交卷选 ${proof.answer} 得 ${proof.earned}/${proof.maximum} 分（已自动排除该错项）`;
+        hint.textContent = `本次${submission}选 ${proof.answer} 得 ${proof.earned}/${proof.maximum} 分（已自动排除该错项）`;
         card.appendChild(hint);
       }
 
@@ -589,8 +615,14 @@
   }
 
   function refresh() {
-    scan=globalThis.XxtPublishedAnswers.read(document);
-    const diffCount = scan.items.filter(q => q.mine !== q.answer).length + scan.graded.filter(q => q.changed).length + scan.rejected.length;
+    const next=globalThis.XxtPublishedAnswers.read(document);
+    if (homework && scan && JSON.stringify(scan.questions)!==JSON.stringify(next.questions)) {
+      manualDrafts.clear();
+      savedBadgeByIndex.clear();
+    }
+    scan=next;
+    scan.comparison = compareSubmissions();
+    const diffCount = scan.comparison.rows.length;
     lastDiffCount = diffCount;
     const confirmedCount = scan.items.length + scan.graded.length;
     const judgeFixed = scan.graded.filter(q => q.changed).length;
@@ -598,26 +630,29 @@
     const sd = panel.querySelector('#xxt-stat-diff');
     const sp = panel.querySelector('#xxt-stat-pending');
     if (sv) sv.textContent = String(confirmedCount);
-    if (sd) sd.textContent = String(diffCount);
+    if (sd) sd.textContent = scan.total && scan.comparison.unavailable === scan.total ? '—' : String(diffCount);
     if (sp) sp.textContent = String(scan.skipped.length);
     updateToggleLabel();
     if (!scan.total) {
       summary.textContent = '还没读到本页题目，等页面加载完后点右上角「刷新」。';
     } else if (scan.items.length && scan.graded.length) {
-      summary.textContent = `试卷公布了 ${scan.items.length}/${scan.total} 道答案，另按得分确认了 ${scan.graded.length} 道${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已反推正解）` : ''}${scan.skipped.length ? `；还有 ${scan.skipped.length} 题无法自动确定。` : '。'}`;
+      summary.textContent = `${paper}公布了 ${scan.items.length}/${scan.total} 道答案，另按得分确认了 ${scan.graded.length} 道${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已反推正解）` : ''}${scan.skipped.length ? `；还有 ${scan.skipped.length} 题无法自动确定。` : '。'}`;
     } else if (scan.items.length) {
-      summary.textContent = `试卷公布了 ${scan.items.length}/${scan.total} 道正确答案${scan.skipped.length ? `，另有 ${scan.skipped.length} 题无法自动确定。` : '，可直接一键记下。'}`;
+      summary.textContent = `${paper}公布了 ${scan.items.length}/${scan.total} 道正确答案${scan.skipped.length ? `，另有 ${scan.skipped.length} 题无法自动确定。` : '，可直接一键记下。'}`;
     } else if (scan.graded.length) {
-      summary.textContent = `试卷没直接公布答案（${scan.items.length}/${scan.total}），但按得分已确认 ${scan.graded.length} 道正解${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已自动反推）` : ''}${scan.skipped.length ? `；另有 ${scan.skipped.length} 题需手动确认。` : '。'}`;
+      summary.textContent = `${paper}没直接公布答案（${scan.items.length}/${scan.total}），但按得分已确认 ${scan.graded.length} 道正解${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已自动反推）` : ''}${scan.skipped.length ? `；另有 ${scan.skipped.length} 题需手动确认。` : '。'}`;
     } else {
-      summary.textContent = `试卷没公布答案（${scan.items.length}/${scan.total}），且暂无法靠得分反推正解；可在下方「手动录入正确答案」里补充。`;
+      summary.textContent = `${paper}没公布答案（${scan.items.length}/${scan.total}），且暂无法靠得分反推正解；可在下方「手动录入正确答案」里补充。`;
+    }
+    if (scan.comparison.unavailable) {
+      summary.textContent += ` 其中 ${scan.comparison.unavailable} 题未读到有效作答，不计入错题。`;
     }
     if (confirmedCount > 0) {
       button.textContent = `一键记下这 ${confirmedCount} 道正确答案`;
     } else if (scan.rejected.length > 0) {
       button.textContent = `记下这 ${scan.rejected.length} 道错项（下次自动避开）`;
     } else {
-      button.textContent = '本卷暂无可自动记下的答案';
+      button.textContent = `${thisPaper}暂无可自动记下的答案`;
     }
     const manualSummary = panel.querySelector('#xxt-review-manual-summary');
     if (manualSummary) {
@@ -638,16 +673,7 @@
         const choose=document.createElement('button');
         choose.type='button';
         choose.textContent='去填这题';
-        choose.onclick=()=>{
-          if(busy)return;
-          const isPending = scan.skipped.some(s => s.index === item.index);
-          manualUserPickedTab = true;
-          manualFilter = isPending ? 'pending' : 'all';
-          number.value=String(item.index);
-          get('manual').open=true;
-          showQuestion({ scrollToActive: true });
-          answer.focus();
-        };
+        choose.onclick=()=>editQuestion(item.index);
         row.appendChild(choose);
       }
       return row;
@@ -659,6 +685,51 @@
     number.replaceChildren(...scan.questions.map(item=>new Option(`第 ${item.index} 题 · ${item.question.type}`,String(item.index))));
     if(scan.questions.some(item=>String(item.index)===selected)) number.value=selected;
     showQuestion();
+  }
+
+  function editQuestion(index) {
+    if (busy) return;
+    if (!scan.questions.some(item=>item.index===index)) {
+      const reason=scan.skipped.find(item=>item.index===index)?.reason;
+      get('manual').open=false;
+      status.textContent='第 '+index+' 题暂不能纠正，'+(reason || '请刷新后再试。');
+      status.scrollIntoView?.({block:'nearest'});
+      return;
+    }
+    manualUserPickedTab=true;
+    manualFilter=scan.skipped.some(item=>item.index===index)?'pending':'all';
+    number.value=String(index);
+    get('manual').open=true;
+    showQuestion({scrollToActive:true});
+    answer.focus();
+  }
+
+  // Keep our controls outside the stem, options and published answer fields.
+  function addHomeworkButtons() {
+    const nodes=[...document.querySelectorAll(selector)];
+    nodes.forEach((node,i)=>{
+      const anchor=node.querySelector('.mark_answer') || node.querySelector('h3.mark_name');
+      if (!anchor) return;
+      let edit=node.querySelector('button.xxt-homework-correct');
+      if (!edit) {
+        edit=document.createElement('button');
+        edit.type='button';
+        edit.className='xxt-homework-correct';
+        edit.textContent='纠正答案';
+        edit.setAttribute('aria-controls',panel.id);
+        anchor.after(edit);
+      }
+      edit.setAttribute('aria-label','纠正答案（第 '+(i+1)+' 题）');
+      edit.onclick=event=>{
+        event.stopPropagation();
+        if (busy) return;
+        const index=[...document.querySelectorAll(selector)].indexOf(node)+1;
+        if (!index) return;
+        status.textContent='';
+        setOpen(true);
+        editQuestion(index);
+      };
+    });
   }
 
   async function save(action,data) {
@@ -759,7 +830,7 @@
     })) lastAutomatic=current;
   }
   button.onclick=()=>{void importPaper();};
-  const auto=get('auto'), preference='xxt_auto_import_review_v1';
+  const auto=get('auto'), preference=homework?'xxt_auto_import_homework_v1':'xxt_auto_import_review_v1';
   let lastAutomatic='', autoTimer;
   const schedule=()=>{
     clearTimeout(autoTimer);
@@ -769,7 +840,11 @@
     },350);
   };
   const observer=new MutationObserver(changes=>{
-    const selector='div.questionLi[id^="question"]';
+    if (homework && changes.some(change=>[...change.addedNodes,...change.removedNodes].some(node=>
+      node.matches?.(selector+', h3.mark_name, .mark_answer') || node.querySelector?.(selector+', h3.mark_name, .mark_answer')))) {
+      addHomeworkButtons();
+    }
+    if (!auto.checked) return;
     if (changes.some(change=>change.target.parentElement?.closest(selector) ||
       change.target.closest?.(selector) || [...change.addedNodes].some(node=>node.matches?.(selector) || node.querySelector?.(selector)))) schedule();
   });
@@ -777,9 +852,14 @@
     auto.checked=enabled;
     observer.disconnect();
     if (enabled) observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','class','style']});
+    else if (homework) observer.observe(document.body,{childList:true,subtree:true});
     schedule();
   }
   const preferences=globalThis.chrome?.storage?.local;
+  if (homework) {
+    addHomeworkButtons();
+    setAutomatic(false);
+  }
   if (preferences) {
     auto.disabled=true;
     preferences.get(preference).then(data=>setAutomatic(data[preference]===true))

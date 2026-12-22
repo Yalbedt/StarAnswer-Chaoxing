@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const PLUGIN_VERSION = (globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.32') + '-local';
+  const PLUGIN_VERSION = (globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.39') + '-local';
 
   // 四套界面主题：auto（跟随系统）/ light（浅色毛玻璃）/ paper（暖纸护眼）/ dark（石墨暗夜）
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -68,6 +68,7 @@
   let activeFlow = false;
   let wasStopped = false;
   let lastFlowError = '';
+  let flowStats = null;
   const pendingFlowWaits = new Set();
   let requestSequence = 0;
   let pageAdapter = null;
@@ -80,11 +81,19 @@
   // Keep legacy answers untouched; their letter mapping cannot be verified.
   const CACHE_KEY = 'xxt_answer_cache_v2';
 
-  function loadCache() {
+  // Compare the raw value on each read so another tab's changes are visible.
+  let lastCacheText, lastCache;
+  function readCache() {
     try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      const raw=localStorage.getItem(CACHE_KEY) || '{}';
+      if (raw!==lastCacheText) {
+        lastCache=JSON.parse(raw) || {};
+        lastCacheText=raw;
+      }
+      return lastCache;
     } catch { return {}; }
   }
+  function loadCache() { return {...readCache()}; }
 
   // 启动时清理格式不合法的旧缓存（单选题缓存了长文本等）
   function cleanupBadCache() {
@@ -119,7 +128,10 @@
   }
 
   function saveCache(cache) {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    const raw=JSON.stringify(cache);
+    localStorage.setItem(CACHE_KEY, raw);
+    lastCacheText=raw;
+    lastCache=cache;
   }
 
   const corrections = globalThis.XxtAnswerCorrections;
@@ -129,17 +141,21 @@
     return corrections?.resolve(correctionRecords,question,correctionScope) || null;
   }
   function synchronizeCorrectionCache() {
-    if(!corrections || !correctionScope) return;
-    const result=corrections.reconcileCache(loadCache(),correctionRecords,correctionScope,activeCacheNamespace);
+    if(!corrections || !correctionScope || !correctionRecords.length) return;
+    const result=corrections.reconcileCache(readCache(),correctionRecords,correctionScope,activeCacheNamespace);
     if(result.changed) saveCache(result.cache);
   }
   function clearRelatedCache(question) {
+    clearCorrectionKeys(new Set([corrections.key(question,correctionScope)]));
+  }
+  function clearCorrectionKeys(keys) {
+    if (!keys.size) return;
     const cache=loadCache();
     for(const key of Object.keys(cache)) {
       try {
         const [type,title,options,blankCount,namespace='',imageKey='']=JSON.parse(key);
         const sameScope=corrections.matchesCacheScope(namespace,correctionScope);
-        if(sameScope && corrections.key({type,title,options,blankCount,imageKey},correctionScope)===corrections.key(question,correctionScope)) delete cache[key];
+        if(sameScope && keys.has(corrections.key({type,title,options,blankCount,imageKey},correctionScope))) delete cache[key];
       } catch { /* unrelated legacy cache */ }
     }
     saveCache(cache);
@@ -148,13 +164,14 @@
     if(area==='local' && corrections && changes[corrections.STORAGE_KEY]) {
       const next=corrections.withApiScope(changes[corrections.STORAGE_KEY].newValue || [],correctionScope).filter(r=>r && r.scope===correctionScope);
       const remainingKeys = new Set(next.map(corrections.recordKey));
-      for(const record of correctionRecords) if(!remainingKeys.has(corrections.recordKey(record))) clearRelatedCache(corrections.questionOf(record));
-      correctionRecords=next;
+      const removed=new Set(correctionRecords.map(corrections.recordKey).filter(k=>!remainingKeys.has(k)));
+      clearCorrectionKeys(removed);
+      correctionRecords=corrections.indexed(next);
       synchronizeCorrectionCache();
     }
   });
   function selectCacheNamespace(settings) {
-    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=settings.correctionRecords || []; }
+    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=corrections.indexed(settings.correctionRecords); }
     activeCacheNamespace = globalThis.XxtApiProviders ? globalThis.XxtApiProviders.cacheNamespace(settings) : (settings.provider === 'chatgpt'
       ? `chatgpt:${settings.chatgptAccountId || ''}:${settings.chatgptModel || ''}` : '');
     synchronizeCorrectionCache();
@@ -194,7 +211,7 @@
     const fixed = corrections?.lookup(correctionRecords, question, correctionScope);
     if (fixed?.error) return null;
     if (fixed) return fixed;
-    const answer = (cache || loadCache())[questionCacheKey(question)];
+    const answer = (cache || readCache())[questionCacheKey(question)];
     return isUsableAnswer(question, answer) ? {answer} : null;
   }
 
@@ -207,14 +224,14 @@
     log(`[第${index}题] ✅ 答案: ${hit.answer} [${source}]`);
   }
 
-  function setCacheAnswer(question, answer) {
+  function setCacheAnswer(question, answer, batchCache) {
     const correction=corrections?.lookup(correctionRecords,question,correctionScope);
     if(correction?.error) return;
     answer=correction?.answer || answer;
     if (!isUsableAnswer(question, answer)) return;
-    const cache = loadCache();
+    const cache = batchCache || loadCache();
     cache[questionCacheKey(question)] = answer;
-    saveCache(cache);
+    if (!batchCache) saveCache(cache);
   }
 
   // ==================== 通信工具 ====================
@@ -263,12 +280,18 @@
         } catch(error) { reject(error); }
       });
     });
-    return flowWait(promise, requestId ? () => {
+    const result = flowWait(promise, requestId ? () => {
       try {
         chrome.runtime.sendMessage({action: 'cancelSolve', requestId}, () => { void chrome.runtime.lastError; });
       } catch { /* 页面重载后后台通道可能已关闭。 */ }
     } : null, /^(solve|solveBatch)$/.test(action) ? 360000 : action === 'prepareImages' ? 120000 : 15000,
     action === 'getSettings' ? '读取设置超时，请重新加载扩展后重试。' : '后台请求超时，本轮已结束，可重新开始。');
+    const stats=flowStats;
+    if (!stats || !requestId) return result;
+    const start=performance.now();
+    const kind=action==='prepareImages'?'images':'requests';
+    if (kind==='requests') stats.calls++;
+    return result.finally(()=>{stats[kind]+=performance.now()-start;});
   }
 
   // 仅对暂时性故障重试；额度、登录和权限错误需要用户处理。
@@ -319,10 +342,23 @@
       const existing = getAnswerState(q.element, q.type);
       if (existing.protected) {
         remaining.push(q.index);
+        if (fill) questionResults.set(q.index,{status:'fail',answer:null});
         log(`[第${q.index}题] ${existing.reason}`);
         continue;
       }
-      if (existing.answered) continue;
+      if (existing.answered) {
+        if (fill && item.fillAttempted && pageAdapter?.kind==='homework' && /单选|多选/.test(q.type)) {
+          const id=q.element.id.match(/^question(\d+)$/)?.[1];
+          const card=id && document.getElementById('answerSheet'+id);
+          const letters=String(item.answer||'').toUpperCase().replace(/[,，、\s]/g,'');
+          if (!matchesChoice(choiceControls(q),[...letters]) || (card && !card.classList.contains('active'))) {
+            remaining.push(q.index);
+            questionResults.set(q.index,{status:'fail',answer:item.answer});
+            log('[第'+q.index+'题] 选中项或答题卡与预期不符，需人工核对。');
+          }
+        }
+        continue;
+      }
       if(hasImageQuestion(q.element)&&!q.imageKey){remaining.push(q.index);questionResults.set(q.index,{status:'fail',answer:null});log(`[第${q.index}题] 原图未就绪，保留为待处理；不会用文字 OCR 猜测公式。`);continue;}
       if (!fill && questionResults.get(q.index)?.status === 'success') continue;
       if (!isSearching) break;
@@ -351,7 +387,7 @@
         await abortableDelay(Math.max(1000, delay));
         if (!isSearching) break;
         // 等待期间用户可能已自行作答。
-        if (getAnswerState(q.element, q.type).answered) continue;
+        if (shouldSkipQuestion(q.element, q.type)) continue;
         log(`[第${q.index}题] 🔄 补查答案（仅一轮）`);
         const result = await solveWithRetry(q, q.index, 0);
         if (!isSearching || result.cancelled) break;
@@ -366,7 +402,7 @@
       }
       if (!isSearching) break;
       if (!answer) { remaining.push(q.index); continue; }
-      if (getAnswerState(q.element, q.type).answered) continue;
+      if (shouldSkipQuestion(q.element, q.type)) continue;
       if (fill && !await autoFillAnswer(q, answer)) {
         remaining.push(q.index);
         questionResults.set(q.index, {status: 'fail', answer});
@@ -755,7 +791,12 @@
   }
 
   function isAlreadyAnswered(el, type = '') {
-    return getAnswerState(el, type).answered;
+    return getAnswerState(el,type).answered;
+  }
+
+  function shouldSkipQuestion(el, type = '') {
+    const state=getAnswerState(el,type);
+    return state.answered || state.protected;
   }
 
 
@@ -842,7 +883,7 @@
           const answer=panel.querySelector(`[data-correction-input="${index}"]`).value;
           const result=await sendToBackground(remove?'removeCorrection':'saveCorrection',{expectedScope:correctionScope,question:{title:q.title,type:q.type,options:q.options,blankCount:q.blankCount || 0,imageKey:q.imageKey || ''},answer});
           if(result?.error) throw Error(result.error);
-          clearRelatedCache(q);correctionRecords=result.records || [];
+          clearRelatedCache(q);correctionRecords=corrections.indexed(result.records);
           synchronizeCorrectionCache();
           q.element.querySelector('.xxt-answer-tag')?.remove();
           const fixed=getCorrection(q);if(fixed) renderAnswerTag(q,fixed);
@@ -951,7 +992,7 @@
         const q = questions[i];
 
         // 跳过已答过的题目
-        if (getAnswerState(q.element, q.type).answered) {
+        if (shouldSkipQuestion(q.element, q.type)) {
           log(`[第${currentIndex}题] 已答过（${q.answerState?.reason || "已有答案"}），跳过`);
           continue;
         }
@@ -1063,6 +1104,14 @@
   }
 
   async function autoFillAnswer(question, answer) {
+    const stats=flowStats;
+    if (!stats) return performFill(question,answer);
+    const start=performance.now();
+    try { return await performFill(question,answer); }
+    finally { stats.fill+=performance.now()-start; }
+  }
+
+  async function performFill(question, answer) {
     if (activeFlow && !isSearching) return false;
     try{verifyImageQuestion(question);}catch(error){log(error.message);return false;}
     const preview = isExamPreviewPage();
@@ -1134,9 +1183,13 @@
   }
 
   function optionIsSelected(optEl) {
-    return !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
-      || optEl.matches('.cur, .checked, .selected, [aria-checked="true"]')
-      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx, [aria-checked="true"]');
+    const marked = !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
+      || optEl.matches('.cur, .checked, .selected')
+      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx');
+    // On homework a stale accessibility flag can survive clearing the visible circle.
+    if (pageAdapter?.kind==='homework' && optEl.matches('.answerBg') &&
+        optEl.querySelector('span[class*="num_option"]')) return marked;
+    return marked || optEl.matches('[aria-checked="true"]') || !!optEl.querySelector('[aria-checked="true"]');
   }
 
   // A letter click already bubbles to its container. Clicking both can cancel the selection.
@@ -1168,11 +1221,25 @@
     return optionEls.map((element, index) => ({letter:getOptionLetter(element, index), element}));
   }
 
+  function matchesChoice(options, letters) {
+    return options.length>0 && letters.length>0 && letters.every(l=>options.some(o=>o.letter===l))
+      && options.every(o=>optionIsSelected(o.element)===letters.includes(o.letter));
+  }
+
   async function fillChoice(question, answer) {
     const letters = [...new Set(answer.replace(/[,，、\s]/g, '').toUpperCase()
       .split('').filter(c => /[A-Z]/.test(c)))];
     log(`[填答] 需要选择: ${letters.join(',')}`);
     const options = choiceControls(question);
+    if (question.redo && /多选/.test(question.type)) {
+      for (const opt of options) {
+        if (!isSearching) return false;
+        if (letters.includes(opt.letter) || !optionIsSelected(opt.element)) continue;
+        (opt.element.querySelector('span[class*="num_option"]') || opt.element).click();
+        if (optionIsSelected(opt.element)) await abortableDelay(100);
+        if (optionIsSelected(opt.element)) return false;
+      }
+    }
     let filled = 0;
     for (const letter of letters) {
       if (activeFlow && !isSearching) break;
@@ -1181,7 +1248,8 @@
       if (option && await clickOption(option.element)) filled++;
     }
     if (!filled && !pageAdapter?.isBlocked?.()) log('[填答] 未检测到选项实际选中，请核对页面控件');
-    return letters.length > 0 && filled === letters.length;
+    return letters.length > 0 && filled === letters.length &&
+      (pageAdapter?.kind!=='homework' || matchesChoice(choiceControls(question),letters));
   }
 
   // 判断题：匹配对/错选项
@@ -1357,37 +1425,50 @@
   function clearAllAnswers() {
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return 0; }
     let cleared = 0;
+    const roots=[...document.querySelectorAll('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]')];
+    const editable=selector=>[...document.querySelectorAll(selector)].filter(n=>{
+      if (n.closest('#xxt-answer-panel,#xxt-float,#xxt-correction-review,.mark_answer')) return false;
+      return !roots.length || n.closest('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]');
+    });
+    for (const root of roots) {
+      root.querySelectorAll('.xxt-answer-tag').forEach(tag=>tag.remove());
+      if (!root.querySelector('.answerBg,ul.Zy_ulTop')) continue;
+      root.querySelectorAll('.answerBg[aria-checked="true"],.answerBg [aria-checked="true"],ul.Zy_ulTop [aria-checked="true"]')
+        .forEach(n=>n.setAttribute('aria-checked','false'));
+      const id=root.id.match(/^question(\d+)$/)?.[1];
+      if (id && pageAdapter?.kind==='homework') document.getElementById('answerSheet'+id)?.classList.remove('active');
+    }
 
     // 取消 radio/checkbox 选中
-    document.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
+    editable('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
       input.checked = false;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       cleared++;
     });
 
     // 移除选项高亮样式 + 单/多选 check_answer / check_answer_dx
-    document.querySelectorAll('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
+    editable('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
       el.classList.remove('cur', 'checked', 'selected');
       cleared++;
     });
-    document.querySelectorAll('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
+    editable('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
       el.classList.remove('check_answer', 'check_answer_dx');
       cleared++;
     });
 
     // 清除文本输入与富文本编辑区
-    document.querySelectorAll('input[type="text"]').forEach(input => {
+    editable('input[type="text"]').forEach(input => {
       if (input.value) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('textarea').forEach(ta => {
+    editable('textarea').forEach(ta => {
       if (ta.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (ta.value) { ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+    editable('[contenteditable="true"]').forEach(el => {
       if (el.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (el.textContent.trim() || el.querySelector('img, svg, math')) { el.textContent = ''; cleared++; }
     });
-    document.querySelectorAll('iframe').forEach(frame => {
+    editable('iframe').forEach(frame => {
       try {
         const doc = frame.contentDocument;
         if (!doc?.body) return;
@@ -1404,7 +1485,7 @@
     });
 
     // 仅清除真正的隐藏答案字段，保留 answerId/answerCount/answertype 等元数据
-    document.querySelectorAll('input[type="hidden"][name]').forEach(input => {
+    editable('input[type="hidden"][name]').forEach(input => {
       const name = input.name || '';
       if (!/^answers?(?:\d+(?:_\d+)*|_\d+(?:_\d+)*|\[\d+\])?$/i.test(name)) return;
       if (input.value) { input.value = ''; cleared++; }
@@ -1418,7 +1499,12 @@
     if (isSearching || activeFlow || correctionBusy) { log('当前任务尚未结束，请先停止再清空；已有答案已保留。'); return; }
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return; }
     const cleared = clearAllAnswers();
-    log(`已清空 ${cleared} 处作答内容（如需重新填入可点「填答」）`);
+    questionResults.clear();
+    currentIndex=totalCount=0;
+    lastFlowError='';
+    wasStopped=false;
+    updateFloatBtn();
+    log(`已清空 ${cleared} 处作答内容，如需重新填入可点「一键答题」。`);
   }
 
   // 一键填答所有已有答案的题目
@@ -1488,7 +1574,8 @@
         }
       }
 
-      await new Promise(r => setTimeout(r, settings.fastMode === false ? 200 : 0));
+      if (settings.fastMode === false) await abortableDelay(200);
+      else if ((filled+failed)%10===0) await abortableDelay(0);
     }
 
     log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`);
@@ -1580,8 +1667,99 @@
 
   // ==================== 一键流程：OCR → 搜题 → 填答 ====================
 
+  function redoItems() {
+    if (!pageAdapter?.grade) return [];
+    return [...document.querySelectorAll('.questionLi')].map((element,i)=>({
+      element,index:i+1,grade:pageAdapter.grade(element),
+      type:normalizeQuestionType(element.querySelector('.mark_name .colorShallow')?.textContent || '')
+    }));
+  }
+
+  function validRedoChoice(question,answer) {
+    if (!answer || !/^[A-Z]+$/.test(answer) || new Set(answer).size!==answer.length ||
+        (/单选/.test(question.type) && answer.length!==1)) return false;
+    const labels=choiceControls(question).map(o=>o.letter);
+    return labels.length>=2 && new Set(labels).size===labels.length && [...answer].every(l=>labels.includes(l));
+  }
+
+  async function redoWrong(items) {
+    const wrong=items.filter(q=>q.grade==='wrong');
+    totalCount=wrong.length;
+    currentIndex=0;
+    questionResults.clear();
+    const verified=[], pending=new Set();
+    log('重做错题：共 '+totalCount+' 道，保留其余 '+(items.length-totalCount)+' 道。不会提交作业。');
+    let settings;
+    for (const item of wrong) {
+      if (!isSearching) return;
+      const {element,index,type}=item;
+      currentIndex++;
+      updateFloatBtn();
+      try {
+        if (!element.isConnected || pageAdapter.grade(element)!=='wrong' || !/单选|多选/.test(type)) throw Error('题型或批阅标记需人工核对');
+        let answer=pageAdapter.publishedChoice(element);
+        if (!answer) {
+          if (!settings) {
+            settings=await sendToBackground('getSettings');
+            selectCacheNamespace(settings);
+          }
+          if (!isSearching) return;
+          if (hasImageQuestion(element)) throw Error('图片题缺少明确公布答案');
+          const parsed=await extractOneQuestion(element,index-1);
+          answer=getCorrection(parsed)?.answer;
+        }
+        if (!isSearching) return;
+        if (!validRedoChoice(item,answer)) throw Error('未找到能对应本题选项的公布或纠正答案');
+        const q={...item,redo:true};
+        const filled=await autoFillAnswer(q,answer);
+        if (!isSearching) return;
+        if (!filled) throw Error('网页未确认选中，请检查是否允许重做');
+        verified.push({q,answer});
+      } catch (error) {
+        pending.add(index);
+        questionResults.set(index,{status:'fail',answer:null});
+        log('[第'+index+'题] '+error.message);
+      }
+      if (currentIndex%10===0) await abortableDelay(16);
+    }
+    if (!isSearching) return;
+    await abortableDelay(150);
+    if (!isSearching) return;
+    for (const {q,answer} of verified) {
+      const id=q.element.id.match(/^question(\d+)$/)?.[1];
+      const card=id && document.getElementById('answerSheet'+id);
+      const ok=q.element.isConnected && matchesChoice(choiceControls(q),[...answer]) &&
+        (!card || card.classList.contains('active'));
+      if (!ok) pending.add(q.index);
+      questionResults.set(q.index,{status:ok?'success':'fail',answer});
+    }
+    if (pending.size) {
+      lastFlowError=pending.size+' 道错题未确认';
+      log('请核对第 '+[...pending].sort((a,b)=>a-b).join('、')+' 题。');
+    }
+    log('重做错题：已核对选中 '+(totalCount-pending.size)+'/'+totalCount+'，待核对 '+pending.size+'。未提交。');
+  }
+
+  // 批阅结果只用于主动重做。普通答题按实际作答状态判断，不读取批阅标记。
+  async function redoWrongFlow() {
+    if (!pageAdapter?.grade || isSearching || activeFlow || correctionBusy) return;
+    activeFlow = isSearching = true;
+    wasStopped = false;
+    lastFlowError = '';
+    try {
+      pageAdapter.reset?.();
+      await redoWrong(redoItems());
+    } catch (err) {
+      if (!wasStopped) { lastFlowError = err.message; log('重做中断：' + err.message); }
+    } finally {
+      activeFlow = isSearching = false;
+      updateFloatBtn();
+    }
+  }
+
   async function oneClickFlow() {
     if (isSearching || activeFlow || correctionBusy) return;
+    flowStats={start:performance.now(),requests:0,images:0,fill:0,calls:0};
     activeFlow = true;
     isSearching = true;
     wasStopped = false;
@@ -1631,7 +1809,7 @@
     let searchSuccess = 0, filled = 0, failed = 0;
 
     async function fillRecognized(item, i) {
-      if (!isSearching || !item.answer || getAnswerState(item.el, item.questionType).answered) return;
+      if (!isSearching || !item.answer || shouldSkipQuestion(item.el, item.questionType)) return;
       const fillStart = Date.now();
       const question={index:i+1,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
         blankCount:item.blankCount || 0,element:item.el,imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
@@ -1640,15 +1818,20 @@
         item.answer=null;item.retryAllowed=false;log(`[第${i+1}题] ${correction.error}`);return;
       }
       if (correction?.answer) item.answer=correction.answer;
+      item.fillAttempted=true;
       const ok = await autoFillAnswer(question, item.answer);
       if (!isSearching) return;
-      if (ok) { filled++; log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`); }
+      if (ok) {
+        filled++;
+        if (flowStats?.previewBatch) { flowStats.confirmed++; updateFloatBtn(); }
+        log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`);
+      }
       else { failed++; log(`[第${i + 1}题] ❌ 填答失败，结束时补查`); }
     }
 
     async function processRecognized(item, i) {
       if (!isSearching) return;
-        if (getAnswerState(item.el, item.questionType).answered) {
+        if (shouldSkipQuestion(item.el, item.questionType)) {
           log(`[第${i + 1}题] 已答过（${item.answerState?.reason || "已有答案"}），跳过`);
           return;
         }
@@ -1710,20 +1893,44 @@
 
     async function processPageBatch(items) {
       const candidates = [];
+      // In preview, overlap one model request with the previous group's
+      // serial save queue. No two requests or two saves run in parallel.
+      const pipeline=isExamPreviewPage() && items.every(item=>item.answerState?.answered ||
+        item.answerState?.protected || (!item.imageKey && /单选|多选|判断/.test(item.questionType)));
+      if (isExamPreviewPage()) {
+        flowStats.previewBatch=true;
+        flowStats.confirmed=items.filter(item=>item.answerState?.answered && !item.answerState.protected).length;
+        updateFloatBtn();
+      }
+      let pendingFills=[];
+      async function drainFills() {
+        const group=pendingFills;
+        pendingFills=[];
+        for (const {item,i,answer} of group) {
+          if (!isSearching) return;
+          if (shouldSkipQuestion(item.el,item.questionType)) continue;
+          item.answer=answer;
+          questionResults.set(i+1,{status:'success',answer});
+          renderAnswerTag({element:item.el},{answer});
+          searchSuccess++;
+          await fillRecognized(item,i);
+        }
+      }
+      let cache;
       for (const [i,item] of items.entries()) {
         if (!isSearching) return;
-        if (getAnswerState(item.el,item.questionType).answered) continue;
+        if (shouldSkipQuestion(item.el,item.questionType)) continue;
         const q = {id:String(i + 1),title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
         if (!q.title || !/^(单选题|多选题|判断题|填空题|简答题|论述题|问答题)$/.test(q.type) || (/单选|多选|判断/.test(q.type) && q.options.length < 2)) continue;
-        const hit = getCacheResult(q);
+        const hit = getCacheResult(q,cache ??= readCache());
         if (hit) {
           const cached = hit.answer;
           logCacheHit(i + 1, hit);
-          item.answer = cached;
-          questionResults.set(i + 1,{status:'success',answer:cached});
-          renderAnswerTag({element:item.el},{answer:cached});
-          searchSuccess++;
-          await fillRecognized(item,i);
+          pendingFills.push({item,i,answer:cached});
+          if (!pipeline) {
+            await drainFills();
+            cache=undefined;
+          }
         } else if (localOnly) {
           item.retryAllowed=false;
           log(`[第${i+1}题] 本机没有可填答案。`);
@@ -1744,26 +1951,37 @@
       if (chunk.length) chunks.push(chunk);
       for (const [batchIndex,group] of chunks.entries()) {
         if (!isSearching) return;
-        const active = group.filter(c=>!getAnswerState(c.item.el,c.item.questionType).answered);
+        const active = group.filter(c=>!shouldSkipQuestion(c.item.el,c.item.questionType));
         if (!active.length) continue;
         if (active.length === 1 || JSON.stringify(active.map(c=>({title:c.q.title,options:c.q.options,type:c.q.type}))).length > 28000) {
+          await drainFills();
           for (const c of active) { if (!isSearching) return; await processRecognized(c.item,c.i); }
           continue;
         }
         for(const c of active)verifyImageQuestion(c.q);
         log(`📨 第 ${batchIndex + 1}/${chunks.length} 批：合并 ${active.length} 道题，等待模型完整回答...`);
         const started = Date.now();
-        let result;
+        let result, responded;
+        const payload=active.map(({q})=>({id:q.id,title:q.title,options:q.options,type:q.type,blankCount:q.blankCount,...(q.imageKey?{imageKey:q.imageKey,vision:q.vision}:{})}));
         for (let attempt = 0; attempt < 3 && isSearching; attempt++) {
-          try { result = await sendToBackground('solveBatch',{questions:active.map(c=>({id:c.q.id,title:c.q.title,options:c.q.options,type:c.q.type,blankCount:c.q.blankCount,...(c.q.imageKey?{imageKey:c.q.imageKey,vision:c.q.vision}:{})}))}); }
-          catch(error) { result = {error:error.message}; }
+          const request=sendToBackground('solveBatch',{questions:payload})
+            .catch(error=>({error:error.message})).finally(()=>{responded=Date.now();});
+          try {
+            if (pendingFills.length) await drainFills();
+          } catch(error) {
+            stopSearch();
+            await request;
+            log('填答异常，已取消下一批：'+error.message);
+            return;
+          }
+          result=await request;
           if (!isSearching || !result?.error || !isTemporarySolveError(result.error) || attempt === 2) break;
           const wait = [5000,15000][attempt];
           log(`⏳ 批量请求暂时失败，等待 ${wait/1000} 秒后重试（${attempt+1}/2）`);
           await abortableDelay(wait);
         }
         if (!isSearching) return;
-        log(`📩 该批等待 ${((Date.now()-started)/1000).toFixed(1)} 秒，开始按题号核对`);
+        log(`📩 该批等待 ${((responded-started)/1000).toFixed(1)} 秒，开始按题号核对`);
         if (!result || result.error) {
           const error = result?.error || '批量响应为空';
           if(settings.provider!=='chatgpt' && /被截断/.test(error) && active.length>1) {
@@ -1781,26 +1999,31 @@
         }
         const received = Array.isArray(result.results) ? result.results : [];
         const expected = new Set(active.map(c=>c.q.id));
-        const unique = new Set(received.map(r=>r?.id));
-        const validIds = unique.size === received.length && received.every(r=>expected.has(r?.id));
+        const byId = new Map(received.map(r=>[r?.id,r?.answer]));
+        const validIds = byId.size === received.length && received.every(r=>expected.has(r?.id));
         const fallback = [];
+        const ready=[];
+        // Write the validated group before awaiting any site save. Never hold
+        // a writable cache snapshot across asynchronous page operations.
+        const batchCache=loadCache();
         for (const c of active) {
           if (!isSearching) return;
-          const answer = validIds ? received.find(r=>r.id===c.q.id)?.answer : null;
+          if (shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
+          const answer = validIds ? byId.get(c.q.id) : null;
           if (!isUsableAnswer(c.q,answer)) { fallback.push(c); continue; }
-          c.item.answer = answer;
-          setCacheAnswer(c.q,answer);
-          questionResults.set(c.i+1,{status:'success',answer});
-          renderAnswerTag({element:c.item.el},{answer});
-          searchSuccess++;
-          await fillRecognized(c.item,c.i);
+          setCacheAnswer(c.q,answer,batchCache);
+          ready.push({item:c.item,i:c.i,answer});
         }
+        if (ready.length) saveCache(batchCache);
+        pendingFills=ready;
+        if (!pipeline || fallback.length) await drainFills();
         for (const c of fallback) {
           if (!isSearching) return;
           log(`[第${c.i+1}题] 批量答案缺失或无效，转为单题补问`);
           await processRecognized(c.item,c.i);
         }
       }
+      await drainFills();
     }
 
       // 阶段1: OCR 识别所有题目
@@ -1837,6 +2060,11 @@
 
         questionType = normalizeQuestionType(questionType);
         const earlyAnswerState = getAnswerState(el, questionType);
+        if (earlyAnswerState.protected) {
+          ocrResults.push({el,questionType,ocrTitle:'',ocrOpts:[],answered:false,answerState:earlyAnswerState});
+          log(`[第${currentIndex}题] ${earlyAnswerState.reason}`);
+          continue;
+        }
         if (questionType && earlyAnswerState.answered) {
           ocrResults.push({el, questionType, ocrTitle: '', ocrOpts: [], answered: true, answerState: earlyAnswerState});
           log(`[第${currentIndex}题] 已答过（${earlyAnswerState.reason}），直接跳过识别`);
@@ -1927,6 +2155,11 @@
       log(`📊 填答完成: 成功 ${filled} | 失败 ${failed}`);
       const repair = await repairUnanswered(ocrResults, {fill: true, delay});
       if (isSearching) {
+        if (repair.remaining.length) lastFlowError=repair.remaining.length<=3
+          ? '第 '+repair.remaining.join('、')+' 题待核对' : repair.remaining.length+' 道题待核对';
+        const seconds=ms=>(ms/1000).toFixed(1);
+        const {start,requests,images,fill,calls}=flowStats;
+        log(`⏱ 总计 ${seconds(performance.now()-start)} 秒，搜题 ${calls} 次共 ${seconds(requests)} 秒，图片读取 ${seconds(images)} 秒，填答与确认 ${seconds(fill)} 秒（各阶段可能重叠）`);
         log(repair.remaining.length ? '⚠ 流程结束，仍有漏题需要检查。' : '🎉 一键流程全部完成！');
         showSummary();
       }
@@ -1936,6 +2169,7 @@
       isSearching = false;
       if (window.__xxtDelayResolve) window.__xxtDelayResolve();
       await searchQueue;
+      flowStats=null;
       activeFlow = false;
       if (!wasStopped) totalCount = currentIndex;
       updateFloatBtn();
@@ -1975,12 +2209,13 @@
         <div class="xxt-progress-track"><div id="xxt-float-progress-bar"></div></div>
         <div id="xxt-float-actions">
           <button id="xxt-float-oneclick" type="button" class="xxt-btn-hero">一键答题</button>
+          <button id="xxt-float-redo" type="button" class="xxt-btn xxt-btn-reuse" hidden title="只处理判错的选择题，优先使用本页公布的正确答案，其次使用本机纠正记录，不提交">重做错题</button>
           <div id="xxt-float-tools" class="xxt-tools-area${toolsCollapsed ? ' xxt-collapsed' : ''}">
             <div class="xxt-tools-grid">
               <button id="xxt-float-preview" type="button" class="xxt-btn xxt-btn-sub">检查抓题</button>
               <button id="xxt-float-start" type="button" class="xxt-btn xxt-btn-sub">搜题</button>
               <button id="xxt-float-fill" type="button" class="xxt-btn xxt-btn-sub">填答</button>
-              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear">清空答案</button>
+              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear" title="${pageAdapter?.kind==='homework'?'清空本页可编辑答案，包括已判对题。只改错题请直接点「重做错题」':'清空本页可编辑答案'}">清空答案</button>
             </div>
             ${corrections && pageAdapter?.kind === 'exam' ? '<button id="xxt-float-reuse" type="button" class="xxt-btn xxt-btn-reuse">只填纠正答案</button>' : ''}
           </div>
@@ -2054,6 +2289,31 @@
       if(first) first.open=true;
     });
     document.getElementById('xxt-float-fill').addEventListener('click', () => autoFillAll(false));
+    const redo=document.getElementById('xxt-float-redo');
+    const refreshRedo=()=>{
+      const candidates=new Set([...document.querySelectorAll('.mark_answer .marking_cuo')].map(n=>n.closest('.questionLi')));
+      const count=[...candidates].filter(el=>el && pageAdapter.grade(el)==='wrong').length;
+      redo.hidden=!count;
+      if (count) redo.textContent='重做错题（'+count+'）';
+    };
+    if (pageAdapter?.grade) {
+      refreshRedo();
+      const observer=new MutationObserver(changes=>{
+        const marks='.marking_cuo,.marking_dui';
+        if (changes.some(change=>{
+          if (change.type==='attributes') {
+            const el=change.target;
+            return el.matches(marks) || el.matches('.mark_answer,.questionLi') ||
+              (el.closest('.mark_answer') && (el.querySelector(marks) || /\bmarking_(cuo|dui)\b/.test(change.oldValue)));
+          }
+          return [...change.addedNodes,...change.removedNodes].some(n=>
+            n.matches?.(marks) || n.querySelector?.(marks));
+        })) refreshRedo();
+      });
+      observer.observe(document.body,{childList:true,subtree:true,attributeOldValue:true,
+        attributeFilter:['class','style','hidden','aria-hidden']});
+      redo.addEventListener('click',redoWrongFlow);
+    }
     document.getElementById('xxt-float-reuse')?.addEventListener('click', ()=>autoFillAll(true));
     document.getElementById('xxt-float-refill').addEventListener('click', reFillAll);
 
@@ -2084,6 +2344,8 @@
     const capsule = document.getElementById('xxt-float-capsule-info');
     const shortVer = PLUGIN_VERSION.replace(/-local$/, '');
     const stopping = activeFlow && !isSearching;
+    const redo=document.getElementById('xxt-float-redo');
+    if (redo) redo.disabled=activeFlow || isSearching || correctionBusy;
 
     btn.disabled = stopping;
     if (hero) {
@@ -2106,6 +2368,13 @@
       if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : '…';
       if (bar) { bar.style.width = `${Math.max(12, pct)}%`; bar.classList.add('active'); }
       if (capsule) capsule.textContent = totalCount > 0 ? `答题中 ${currentIndex}/${totalCount}` : '答题中…';
+      if (flowStats?.previewBatch) {
+        const progress=flowStats.confirmed+'/'+totalCount;
+        status.textContent='正在答题 · 已保存';
+        if (countEl) countEl.textContent=progress;
+        if (capsule) capsule.textContent='已保存 '+progress;
+        if (bar) bar.style.width=(100*flowStats.confirmed/Math.max(1,totalCount))+'%';
+      }
     } else {
       btn.textContent = '搜题';
       btn.classList.remove('running');
@@ -2116,7 +2385,7 @@
         if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : `v${shortVer}`;
         if (bar) bar.style.width = `${pct}%`;
       } else if (lastFlowError) {
-        status.textContent = '已暂停：' + lastFlowError;
+        status.textContent = lastFlowError.endsWith('待核对') ? lastFlowError : '已暂停：' + lastFlowError;
         if (countEl) countEl.textContent = '异常';
         if (bar) bar.style.width = `${pct}%`;
       } else if (currentIndex > 0) {
@@ -2127,6 +2396,13 @@
         status.textContent = `就绪 · v${shortVer}`;
         if (countEl) countEl.textContent = `v${shortVer}`;
         if (bar) bar.style.width = '100%';
+      }
+      if (isExamPreviewPage() && totalCount>0 && (wasStopped || lastFlowError)) {
+        const rows=[...document.querySelectorAll('div[id^="sigleQuestionDiv_"]')];
+        const saved=rows.filter(row=>isAlreadyAnswered(row)).length;
+        if (wasStopped) status.textContent='已停止，可重新开始';
+        if (countEl) countEl.textContent='已保存 '+saved+'/'+rows.length;
+        if (bar) bar.style.width=(100*saved/Math.max(1,rows.length))+'%';
       }
     }
   }

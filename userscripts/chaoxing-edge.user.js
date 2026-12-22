@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         学习通搜题助手（手机 Edge）
 // @namespace    local.chaoxing.edge.userscript
-// @version      1.2.32.1
-// @desktop-base 1.2.32
+// @version      1.2.39.1
+// @desktop-base 1.2.39
 // @description  三端统一界面与四套主题，支持手机助手本机 ChatGPT 订阅、多平台 API、原图识题与试卷答案纠正
 // @match        https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*
+// @match        https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork*
 // @match        https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*
 // @match        https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*
 // @match        https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*
@@ -28,6 +29,10 @@
 // @match        https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*
 // @match        https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*
 // @match        https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*
+// @match        https://mooc1.chaoxing.com/mooc-ans/mooc2/work/view*
+// @match        https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/view*
+// @match        https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/view*
+// @match        https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/view*
 // @match        http://127.0.0.1/settings
 // @match        http://127.0.0.1:17361/settings
 // @connect      127.0.0.1
@@ -53,7 +58,7 @@
   function matchesRoute(match) {
     return match.endsWith('*') ? location.href.startsWith(match.slice(0, -1)) : location.href === match;
   }
-  const allowedPages = ["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-2.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1.chaoxing.com/mycourse/studentstudy*","https://mooc1-1.chaoxing.com/mycourse/studentstudy*","https://mooc1-2.chaoxing.com/mycourse/studentstudy*","https://mooc1.chaoxing.com/work/dojoing*","https://mooc1-1.chaoxing.com/work/dojoing*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-2.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1.chaoxing.com/ananas/modules/work/*","https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionTestStartNew*","https://mooc1.chaoxing.com/exam/dojoing*","https://mooc1-1.chaoxing.com/exam/dojoing*","https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*"];
+  const allowedPages = ["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-2.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1.chaoxing.com/mycourse/studentstudy*","https://mooc1-1.chaoxing.com/mycourse/studentstudy*","https://mooc1-2.chaoxing.com/mycourse/studentstudy*","https://mooc1.chaoxing.com/work/dojoing*","https://mooc1-1.chaoxing.com/work/dojoing*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-2.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1.chaoxing.com/ananas/modules/work/*","https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionTestStartNew*","https://mooc1.chaoxing.com/exam/dojoing*","https://mooc1-1.chaoxing.com/exam/dojoing*","https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/view*"];
   if (!isSettings && !allowedPages.some(matchesRoute)) return;
 
   // Keep settings, request callbacks and pairing code inside the userscript world.
@@ -63,7 +68,7 @@
   const sentFrom = {url: isSettings ? settingsSender : location.href, documentId: location.href};
   const chrome = {
     runtime: {
-      getManifest: () => ({version: "1.2.32.1"}),
+      getManifest: () => ({version: "1.2.39.1"}),
       getURL: route => route.startsWith('popup/') ? settingsSender + route.slice(6) : '',
       onMessage: {addListener: fn => { listener = fn; }},
       sendMessage(message, callback) {
@@ -120,7 +125,7 @@
       }
     }
   };
-  for (const watchedKey of ['xxt_answer_corrections_v1', 'xxt_ui_theme_v1', 'xxt_auto_import_review_v1', 'xxt_exam_receipts_v1', 'xxt_exam_receipts_v2']) {
+  for (const watchedKey of ['xxt_answer_corrections_v1', 'xxt_ui_theme_v1', 'xxt_auto_import_review_v1', 'xxt_auto_import_homework_v1', 'xxt_exam_receipts_v1', 'xxt_exam_receipts_v2']) {
     GM_addValueChangeListener(watchedKey, (key, oldValue, newValue, remote) => {
       if (!remote) return;
       for (const notify of changed) {
@@ -539,9 +544,27 @@
       options: options.map(o => o.text), blankCount: Number(question.blankCount) || 0,
       ...(question.imageKey?{imageKey:question.imageKey}:{}),value, source: ['platform','graded'].includes(source) ? source : 'manual', updatedAt: new Date().toISOString()};
   }
+  // Index only explicit snapshots. The writer mutates ordinary arrays in place.
+  const recordIndexes = new WeakMap();
+  function indexed(records) {
+    if (recordIndexes.has(records)) return records;
+    const snapshot = Object.freeze(Array.isArray(records) ? records.slice() : []);
+    const index = new Map();
+    for (const record of snapshot) {
+      if (!record || typeof record.key !== 'string') continue;
+      const id = recordKey(record);
+      if (!index.has(id)) index.set(id, []);
+      index.get(id).push(record);
+    }
+    recordIndexes.set(snapshot, index);
+    return snapshot;
+  }
   function lookup(records, question, context) {
+    if (!Array.isArray(records) || !records.length) return null;
     const expected = key(question, context);
-    const entries = (Array.isArray(records) ? records : []).filter(r => r && r.scope === context && recordKey(r) === expected);
+    const index = recordIndexes.get(records);
+    const entries = index ? (index.get(expected) || []).filter(r=>r.scope===context)
+      : records.filter(r => r && r.scope === context && recordKey(r) === expected);
     if (!entries.length) return null;
     const rejectedChoices = entries.flatMap(r => r.rejected || []);
     const excluded = new Set(rejectedChoices.map(texts => JSON.stringify(texts)));
@@ -613,6 +636,8 @@
   }
   function reconcileCache(cache, records, context, seedNamespace) {
     const updated={...cache};let changed=0;
+    records=indexed(records);
+    if (!records.length) return {cache:updated,changed};
     for(const cacheKey of Object.keys(updated)) {
       try {
         const [type,title,options,blankCount,namespace,imageKey]=JSON.parse(cacheKey);
@@ -653,7 +678,7 @@
     return receipt;
   }
   globalThis.XxtAnswerCorrections = Object.freeze({STORAGE_KEY, normalize, typeOf, scope, key, recordKey, preferredRecord,
-    judgementMeaning, optionsOf, create, lookup, resolve, allowsAlternative, sameValue, questionOf, matchesCacheScope, reconcileCache,
+    judgementMeaning, optionsOf, create, indexed, lookup, resolve, allowsAlternative, sameValue, questionOf, matchesCacheScope, reconcileCache,
     readReceipts, rememberReceipt, sharedReceiptStore, withApiScope});
 })();
 
@@ -710,6 +735,7 @@ async function correctedAnswer(question, settings) {
 }
 function synchronizeWorkerCache(records, settings) {
   const context=corrections.scope(settings);
+  records=corrections.indexed(records);
   for(const [cacheKey,result] of answerCache) {
     try {
       const [type,title,options,blankCount,namespace,imageKey]=JSON.parse(cacheKey);
@@ -1440,7 +1466,8 @@ async function solveBatchQuestions(settings, questions, context) {
   }
   const namespace = apiProviders ? apiProviders.cacheNamespace(settings) : (subscription?`chatgpt:${settings.chatgptAccountId}:${settings.chatgptModel}`:'');
   const keys = new Map(questions.map(q => [q.id, getCacheKey(q.title,q.options,q.type,q.blankCount || 0,namespace,q.imageKey || '')]));
-  const initialCorrections = await readCorrections(corrections?.scope(settings));
+  // getSettings just read the active scope. Re-read after the model returns.
+  const initialCorrections = corrections?.indexed(settings.correctionRecords);
   const cached = questions.map(q => {
     const fixed = corrections?.lookup(initialCorrections,q,corrections.scope(settings));
     if (fixed) return {id:q.id,...fixed};
@@ -1466,7 +1493,7 @@ async function solveBatchQuestions(settings, questions, context) {
     : await requestPlatformText(settings,instructions,textInput,context,pictures,
       pending.some(q=>q.type==='判断题') ? batchResponseSchema : undefined);
   checkCancelled(context);
-  const latestCorrections = await readCorrections(corrections?.scope(settings));
+  const latestCorrections = corrections?.indexed(await readCorrections(corrections.scope(settings)));
   checkCancelled(context);
   const results = parseBatchAnswers(text,pending).map(result => {
     const q = pending.find(q => q.id === result.id);
@@ -1530,7 +1557,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if(message.action==='prepareImages'){
-    let context;try{if(!/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com\//.test(sender.url||sender.tab?.url||''))throw Error('请从学习通题目页读取原图。');context=createSolveContext(message,sender);}catch(error){sendResponse({error:error.message});return;}
+    let context;
+    try {
+      const url=sender.url || sender.tab?.url || '';
+      if (!/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com\//.test(url) &&
+          !/^https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/dowork(?:[?#]|$)/.test(url))
+        throw Error('请从学习通题目页读取原图。');
+      context=createSolveContext(message,sender);
+    } catch(error) {sendResponse({error:error.message});return;}
     prepareQuestionImages(message,context).then(sendResponse).catch(error=>sendResponse({error:error.message})).finally(()=>{if(context)pendingSolves.delete(context.key);});return true;
   }
 
@@ -1568,8 +1602,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       checkCancelled(context);
       if (message.action==='suggestReviewAnswer') {
         const page=new URL(sender.url || '');
-        if(page.protocol!=='https:' || !/^mooc1(?:-[12])?\.chaoxing\.com$/.test(page.hostname) ||
-            page.pathname!=='/exam-ans/exam/test/reVersionPaperMarkContentNew') throw Error('请从已交卷的试卷详情复核。');
+        const homeworkReview=page.pathname==='/mooc-ans/mooc2/work/view';
+        const allowedHost=/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com$/.test(page.origin) ||
+          (homeworkReview && page.origin==='https://mooc1-api.chaoxing.com');
+        if (!allowedHost || (!homeworkReview && page.pathname!=='/exam-ans/exam/test/reVersionPaperMarkContentNew'))
+          throw Error('请从已提交的试卷或作业详情复核。');
         const q=message.question, scope=corrections.scope(settings);
         if(!['单选题','多选题'].includes(q?.type) || !Array.isArray(q.options) || q.options.length>26) throw Error('仅支持已识别完整的选择题。');
         const original=corrections.create(q,message.submitted,scope);
@@ -1594,7 +1631,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if(!sender.url?.startsWith(chrome.runtime.getURL('popup/'))) throw new Error('请从扩展设置页测试连接。');
         return solveQuestion(message.title,message.options,message.type,message.blankCount,context,settings,message.vision || []);
       }
-      const fixed = await correctedAnswer(message,settings);
+      const fixed = corrections?.lookup(settings.correctionRecords,message,corrections.scope(settings));
       checkCancelled(context);
       if (fixed?.rejectedChoices?.length && message.tryAlternative === true) {
         const title=message.title+'\n请独立解题。以下每组为已扣分的完整选项组合，请排除这些组合：'+JSON.stringify(fixed.rejectedChoices);
@@ -1640,7 +1677,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   })(privilegedFetch);
   if (isSettings) {
     document.body.setAttribute('data-xxt-theme', 'light');
-    document.body.innerHTML = "\n  <div class=\"container\">\n    <header class=\"popup-header\">\n      <h1>学习通助手设置</h1>\n      <small id=\"appVersion\" class=\"version-badge\">v1.2.32.1</small>\n    </header><p class=\"hint\" style=\"padding:0 16px\">桌面基线 v1.2.32 · <a href=\"/setup\">安装和更新脚本</a></p>\n\n    <select id=\"provider\" class=\"visually-hidden\" aria-label=\"服务方式\">\n      <option value=\"api\">API 接口</option>\n      <option value=\"chatgpt\">ChatGPT 订阅</option>\n    </select>\n    <div class=\"segmented-control\" role=\"tablist\" aria-label=\"切换答题服务\">\n      <button type=\"button\" class=\"seg-btn\" data-provider-tab=\"api\">API 接口</button>\n      <button type=\"button\" class=\"seg-btn\" data-provider-tab=\"chatgpt\">ChatGPT 订阅</button>\n    </div>\n\n    <section id=\"apiSettings\" class=\"card-section\">\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiPlatform\">API 平台</label>\n          <select id=\"apiPlatform\"><option value=\"custom\">自定义</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"apiKey\">API Key</label>\n          <input type=\"password\" id=\"apiKey\" placeholder=\"填写平台 Key\" autocomplete=\"off\" spellcheck=\"false\">\n        </div>\n      </div>\n      <p class=\"hint\" id=\"apiPlatformHint\">选择平台后填写该平台的 API Key；元宝相关模型请选择腾讯混元，或腾讯云 TokenHub。</p>\n\n      <div class=\"form-group\">\n        <div class=\"label-row\">\n          <label for=\"modelInput\">模型</label>\n          <button id=\"loadApiModels\" type=\"button\" class=\"link-btn\">获取模型列表</button>\n        </div>\n        <div class=\"model-wrapper\">\n          <input type=\"text\" id=\"modelInput\" placeholder=\"输入模型 ID\">\n          <select id=\"modelPreset\">\n            <option value=\"\">常用模型</option>\n            <option value=\"glm-4.7-flash\">glm-4.7-flash</option>\n            <option value=\"qwen-plus\">qwen-plus</option>\n            <option value=\"qwen-turbo\">qwen-turbo</option>\n            <option value=\"qwen-max\">qwen-max</option>\n          </select>\n        </div>\n      </div>\n\n      <div class=\"form-group\" id=\"apiProtocolGroup\">\n        <label for=\"apiProtocol\">接口格式</label>\n        <select id=\"apiProtocol\">\n          <option value=\"chat\">OpenAI 兼容对话</option>\n          <option value=\"responses\">OpenAI Responses</option>\n          <option value=\"anthropic\">Claude Messages</option>\n          <option value=\"gemini\">Gemini 原生接口</option>\n        </select>\n      </div>\n\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiMaxTokens\">最大输出长度 (token)</label>\n          <input type=\"number\" id=\"apiMaxTokens\" value=\"1000\" min=\"128\" max=\"32768\" step=\"1\">\n        </div>\n        <div class=\"form-group\">\n          <label for=\"baseUrl\">API 地址</label>\n          <input type=\"text\" id=\"baseUrl\" placeholder=\"https://open.bigmodel.cn/api/paas/v4\">\n        </div>\n      </div>\n      <p class=\"hint\">切换平台分别保留配置；若思考模型无正文或答案截断，可调大输出长度。</p>\n    </section>\n\n    <section id=\"chatgptSettings\" class=\"card-section\" hidden>\n      <p class=\"hint\">在「学习通手机助手」首页 → Edge 浏览器入口点击「启动连接并打开 Edge」，粘贴 64 位连接码即可连接。</p>\n      <div class=\"form-group\">\n        <label for=\"mobileBridgeKey\">手机连接码（首次连接或更换时粘贴）</label>\n        <input type=\"password\" id=\"mobileBridgeKey\" maxlength=\"64\" placeholder=\"粘贴手机助手复制的 64 位连接码\" autocomplete=\"off\" spellcheck=\"false\">\n      </div>\n      <div class=\"button-row-2\">\n        <button id=\"chatgptRefresh\" type=\"button\" class=\"chatgpt-login\">连接 / 重连</button>\n        <button id=\"chatgptUsage\" type=\"button\">查看订阅用量</button>\n      </div>\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"chatgptAccount\">ChatGPT 账号</label>\n          <select id=\"chatgptAccount\"><option value=\"\">请先连接</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"chatgptModel\">订阅可用模型</label>\n          <select id=\"chatgptModel\"><option value=\"\">连接后加载</option></select>\n        </div>\n      </div>\n      <p id=\"chatgptStatus\" class=\"status-note\" role=\"status\">尚未检查连接</p>\n      <p class=\"hint\">登录凭证保存在手机助手中，切换或退出账号请在手机助手「模型」页操作。</p>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">界面配色（三端同步）</span>\n        <span id=\"uiThemeHint\" class=\"mini-hint\">随系统自动切浅色/暗夜</span>\n      </div>\n      <div id=\"uiThemePicker\" class=\"theme-segmented\" role=\"radiogroup\" aria-label=\"选择界面配色\">\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"auto\">◐ 跟随系统</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"light\">☀ 浅色</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"paper\">✿ 暖纸</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"dark\">☾ 暗夜</button>\n      </div>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <label class=\"switch-row\">\n        <div>\n          <span class=\"switch-title\">整页批量搜题</span>\n          <p class=\"mini-hint\">先扫描整页再合并发送并按题号填答；关闭后逐题请求</p>\n        </div>\n        <input type=\"checkbox\" id=\"fastMode\" checked>\n      </label>\n      <div class=\"form-group delay-group\" id=\"delayGroup\" hidden>\n        <div class=\"label-row\">\n          <label for=\"delay\">逐题间隔</label>\n          <span class=\"mono-val\"><span id=\"delayValue\">3.0</span>s</span>\n        </div>\n        <input type=\"range\" id=\"delay\" min=\"300\" max=\"3000\" step=\"100\" value=\"3000\">\n      </div>\n    </section>\n\n    <div class=\"primary-actions\">\n      <button id=\"save\" type=\"button\">保存设置</button>\n      <button id=\"testConnection\" type=\"button\">测试连接</button>\n    </div>\n    <div id=\"status\" role=\"status\"></div>\n\n    <footer class=\"popup-footer\">\n      <span class=\"footer-note\">配置与凭证仅保存在本机，交卷由你确认</span>\n      \n    </footer>\n  </div>\n  ";
+    document.body.innerHTML = "\n  <div class=\"container\">\n    <header class=\"popup-header\">\n      <h1>学习通助手设置</h1>\n      <small id=\"appVersion\" class=\"version-badge\">v1.2.39.1</small>\n    </header><p class=\"hint\" style=\"padding:0 16px\">桌面基线 v1.2.39 · <a href=\"/setup\">安装和更新脚本</a></p>\n\n    <select id=\"provider\" class=\"visually-hidden\" aria-label=\"服务方式\">\n      <option value=\"api\">API 接口</option>\n      <option value=\"chatgpt\">ChatGPT 订阅</option>\n    </select>\n    <div class=\"segmented-control\" role=\"tablist\" aria-label=\"切换答题服务\">\n      <button type=\"button\" class=\"seg-btn\" data-provider-tab=\"api\">API 接口</button>\n      <button type=\"button\" class=\"seg-btn\" data-provider-tab=\"chatgpt\">ChatGPT 订阅</button>\n    </div>\n\n    <section id=\"apiSettings\" class=\"card-section\">\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiPlatform\">API 平台</label>\n          <select id=\"apiPlatform\"><option value=\"custom\">自定义</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"apiKey\">API Key</label>\n          <input type=\"password\" id=\"apiKey\" placeholder=\"填写平台 Key\" autocomplete=\"off\" spellcheck=\"false\">\n        </div>\n      </div>\n      <p class=\"hint\" id=\"apiPlatformHint\">选择平台后填写该平台的 API Key；元宝相关模型请选择腾讯混元，或腾讯云 TokenHub。</p>\n\n      <div class=\"form-group\">\n        <div class=\"label-row\">\n          <label for=\"modelInput\">模型</label>\n          <button id=\"loadApiModels\" type=\"button\" class=\"link-btn\">获取模型列表</button>\n        </div>\n        <div class=\"model-wrapper\">\n          <input type=\"text\" id=\"modelInput\" placeholder=\"输入模型 ID\">\n          <select id=\"modelPreset\">\n            <option value=\"\">常用模型</option>\n            <option value=\"glm-4.7-flash\">glm-4.7-flash</option>\n            <option value=\"qwen-plus\">qwen-plus</option>\n            <option value=\"qwen-turbo\">qwen-turbo</option>\n            <option value=\"qwen-max\">qwen-max</option>\n          </select>\n        </div>\n      </div>\n\n      <div class=\"form-group\" id=\"apiProtocolGroup\">\n        <label for=\"apiProtocol\">接口格式</label>\n        <select id=\"apiProtocol\">\n          <option value=\"chat\">OpenAI 兼容对话</option>\n          <option value=\"responses\">OpenAI Responses</option>\n          <option value=\"anthropic\">Claude Messages</option>\n          <option value=\"gemini\">Gemini 原生接口</option>\n        </select>\n      </div>\n\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiMaxTokens\">最大输出长度 (token)</label>\n          <input type=\"number\" id=\"apiMaxTokens\" value=\"1000\" min=\"128\" max=\"32768\" step=\"1\">\n        </div>\n        <div class=\"form-group\">\n          <label for=\"baseUrl\">API 地址</label>\n          <input type=\"text\" id=\"baseUrl\" placeholder=\"https://open.bigmodel.cn/api/paas/v4\">\n        </div>\n      </div>\n      <p class=\"hint\">切换平台分别保留配置；若思考模型无正文或答案截断，可调大输出长度。</p>\n    </section>\n\n    <section id=\"chatgptSettings\" class=\"card-section\" hidden>\n      <p class=\"hint\">在「学习通手机助手」首页 → Edge 浏览器入口点击「启动连接并打开 Edge」，粘贴 64 位连接码即可连接。</p>\n      <div class=\"form-group\">\n        <label for=\"mobileBridgeKey\">手机连接码（首次连接或更换时粘贴）</label>\n        <input type=\"password\" id=\"mobileBridgeKey\" maxlength=\"64\" placeholder=\"粘贴手机助手复制的 64 位连接码\" autocomplete=\"off\" spellcheck=\"false\">\n      </div>\n      <div class=\"button-row-2\">\n        <button id=\"chatgptRefresh\" type=\"button\" class=\"chatgpt-login\">连接 / 重连</button>\n        <button id=\"chatgptUsage\" type=\"button\">查看订阅用量</button>\n      </div>\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"chatgptAccount\">ChatGPT 账号</label>\n          <select id=\"chatgptAccount\"><option value=\"\">请先连接</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"chatgptModel\">订阅可用模型</label>\n          <select id=\"chatgptModel\"><option value=\"\">连接后加载</option></select>\n        </div>\n      </div>\n      <p id=\"chatgptStatus\" class=\"status-note\" role=\"status\">尚未检查连接</p>\n      <p class=\"hint\">登录凭证保存在手机助手中，切换或退出账号请在手机助手「模型」页操作。</p>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">界面配色（三端同步）</span>\n        <span id=\"uiThemeHint\" class=\"mini-hint\">随系统自动切浅色/暗夜</span>\n      </div>\n      <div id=\"uiThemePicker\" class=\"theme-segmented\" role=\"radiogroup\" aria-label=\"选择界面配色\">\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"auto\">◐ 跟随系统</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"light\">☀ 浅色</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"paper\">✿ 暖纸</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"dark\">☾ 暗夜</button>\n      </div>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <label class=\"switch-row\">\n        <div>\n          <span class=\"switch-title\">整页批量搜题</span>\n          <p class=\"mini-hint\">先扫描整页再合并发送并按题号填答；关闭后逐题请求</p>\n        </div>\n        <input type=\"checkbox\" id=\"fastMode\" checked>\n      </label>\n      <div class=\"form-group delay-group\" id=\"delayGroup\" hidden>\n        <div class=\"label-row\">\n          <label for=\"delay\">逐题间隔</label>\n          <span class=\"mono-val\"><span id=\"delayValue\">3.0</span>s</span>\n        </div>\n        <input type=\"range\" id=\"delay\" min=\"300\" max=\"3000\" step=\"100\" value=\"3000\">\n      </div>\n    </section>\n\n    <div class=\"primary-actions\">\n      <button id=\"save\" type=\"button\">保存设置</button>\n      <button id=\"testConnection\" type=\"button\">测试连接</button>\n    </div>\n    <div id=\"status\" role=\"status\"></div>\n\n    <footer class=\"popup-footer\">\n      <span class=\"footer-note\">配置与凭证仅保存在本机，交卷由你确认</span>\n      \n    </footer>\n  </div>\n  ";
     GM_addStyle("/* popup.css - 统一四套主题视觉系统（浅色毛玻璃 / 暖纸护眼 / 石墨暗夜） */\n\n* {\n  margin: 0;\n  padding: 0;\n  box-sizing: border-box;\n}\n\nbody {\n  --xxt-bg: #f8fafc;\n  --xxt-card: #ffffff;\n  --xxt-sub-bg: #f1f5f9;\n  --xxt-sub-hover: #e2e8f0;\n  --xxt-border: #e2e8f0;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #cbd5e1;\n  --xxt-text: #0f172a;\n  --xxt-sub-text: #334155;\n  --xxt-muted: #64748b;\n  --xxt-primary: #2563eb;\n  --xxt-primary-hover: #1d4ed8;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: #eff6ff;\n  --xxt-badge-text: #1d4ed8;\n  --xxt-badge-border: #bfdbfe;\n  --xxt-danger: #ef4444;\n  --xxt-seg-bg: #eef2f6;\n  --xxt-seg-active: #ffffff;\n  --xxt-seg-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);\n\n  width: 100%;\n  min-width: 320px;\n  max-width: 480px;\n  margin: 0 auto;\n  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;\n  font-size: 12.5px;\n  background: var(--xxt-bg);\n  color: var(--xxt-text);\n  line-height: 1.45;\n  transition: background 0.18s ease, color 0.18s ease;\n}\n\nbody[data-xxt-theme=\"paper\"] {\n  --xxt-bg: #f5f5f2;\n  --xxt-card: #fafaf7;\n  --xxt-sub-bg: #f1f0eb;\n  --xxt-sub-hover: #e7e5e4;\n  --xxt-border: #e7e5e4;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #d6d3d1;\n  --xxt-text: #1c1917;\n  --xxt-sub-text: #44403c;\n  --xxt-muted: #78716c;\n  --xxt-primary: #059669;\n  --xxt-primary-hover: #047857;\n  --xxt-badge-bg: #ecfdf5;\n  --xxt-badge-text: #047857;\n  --xxt-badge-border: #a7f3d0;\n  --xxt-danger: #dc2626;\n  --xxt-seg-bg: #e7e5e4;\n  --xxt-seg-active: #fafaf7;\n}\n\nbody[data-xxt-theme=\"dark\"] {\n  --xxt-bg: #09090b;\n  --xxt-card: #18181b;\n  --xxt-sub-bg: #27272a;\n  --xxt-sub-hover: #3f3f46;\n  --xxt-border: #27272a;\n  --xxt-input-bg: #09090b;\n  --xxt-input-border: #3f3f46;\n  --xxt-text: #f4f4f5;\n  --xxt-sub-text: #e4e4e7;\n  --xxt-muted: #a1a1aa;\n  --xxt-primary: #3b82f6;\n  --xxt-primary-hover: #2563eb;\n  --xxt-badge-bg: rgba(59, 130, 246, 0.16);\n  --xxt-badge-text: #93c5fd;\n  --xxt-badge-border: rgba(59, 130, 246, 0.35);\n  --xxt-danger: #ef4444;\n  --xxt-seg-bg: #18181b;\n  --xxt-seg-active: #27272a;\n  --xxt-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);\n}\n\n[hidden] {\n  display: none !important;\n}\n\n.visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0, 0, 0, 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n.container {\n  padding: 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.popup-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n}\n\nh1 {\n  font-size: 14.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n}\n\n.version-badge {\n  padding: 2px 7px;\n  border-radius: 6px;\n  font-size: 11px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n/* 分段切换器 */\n.segmented-control,\n.theme-segmented {\n  display: grid;\n  padding: 3px;\n  border-radius: 11px;\n  background: var(--xxt-seg-bg);\n  border: 1px solid var(--xxt-border);\n  gap: 3px;\n}\n\n.segmented-control {\n  grid-template-columns: 1fr 1fr;\n}\n\n.theme-segmented {\n  grid-template-columns: repeat(4, 1fr);\n}\n\n.seg-btn,\n.theme-opt {\n  padding: 7px 6px;\n  border: none;\n  border-radius: 8px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;\n}\n\n.theme-opt {\n  padding: 6px 4px;\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.seg-btn.active,\n.theme-opt.active {\n  background: var(--xxt-seg-active);\n  color: var(--xxt-text);\n  box-shadow: var(--xxt-seg-shadow);\n}\n\n/* 卡片分组 */\n.card-section {\n  background: var(--xxt-card);\n  border: 1px solid var(--xxt-border);\n  border-radius: 12px;\n  padding: 11px 12px;\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n}\n\n.compact-section {\n  padding: 9px 12px;\n  gap: 7px;\n}\n\n.form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 8px;\n}\n\n.form-group {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\nlabel,\n.section-label {\n  font-size: 11.5px;\n  font-weight: 500;\n  color: var(--xxt-muted);\n}\n\n.label-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\ninput[type=\"text\"],\ninput[type=\"password\"],\ninput[type=\"number\"],\nselect {\n  width: 100%;\n  padding: 7px 9px;\n  border: 1px solid var(--xxt-input-border);\n  border-radius: 8px;\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 12px;\n  outline: none;\n  transition: border-color 0.15s ease;\n}\n\ninput:focus,\nselect:focus {\n  border-color: var(--xxt-primary);\n}\n\ninput[type=\"range\"] {\n  width: 100%;\n  accent-color: var(--xxt-primary);\n  cursor: pointer;\n}\n\n.model-wrapper {\n  display: flex;\n  gap: 6px;\n}\n\n.model-wrapper input {\n  flex: 1;\n  min-width: 0;\n}\n\n.model-wrapper select {\n  width: 118px;\n  flex-shrink: 0;\n}\n\n.hint,\n.mini-hint,\n.status-note {\n  font-size: 11px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n.status-note {\n  white-space: pre-wrap;\n}\n\n.link-btn {\n  border: none;\n  background: transparent;\n  color: var(--xxt-primary);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  padding: 0;\n}\n\n.link-btn:hover:not(:disabled) {\n  text-decoration: underline;\n}\n\n.link-btn:disabled {\n  opacity: 0.5;\n  cursor: wait;\n}\n\n.chatgpt-login {\n  width: 100%;\n  padding: 9px 12px;\n  border-radius: 9px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n.chatgpt-login:hover {\n  background: var(--xxt-sub-hover);\n}\n\n.button-grid-4 {\n  display: grid;\n  grid-template-columns: repeat(4, 1fr);\n  gap: 6px;\n}\n\n.button-grid-4 button {\n  padding: 6px 4px;\n  border-radius: 8px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n.button-grid-4 button:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n}\n\n.btn-danger-text {\n  color: var(--xxt-danger) !important;\n}\n\n.switch-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  cursor: pointer;\n}\n\n.switch-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n}\n\n.switch-row input[type=\"checkbox\"] {\n  width: 17px;\n  height: 17px;\n  accent-color: var(--xxt-primary);\n  flex-shrink: 0;\n  cursor: pointer;\n}\n\n.delay-group {\n  padding-top: 8px;\n  border-top: 1px solid var(--xxt-border);\n}\n\n.mono-val {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n}\n\n.primary-actions {\n  display: flex;\n  gap: 8px;\n}\n\n#save {\n  flex: 1;\n  padding: 10px 12px;\n  border: none;\n  border-radius: 10px;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 13px;\n  font-weight: 600;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n#save:hover:not(:disabled) {\n  background: var(--xxt-primary-hover);\n}\n\n#testConnection {\n  padding: 10px 14px;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-card);\n  color: var(--xxt-sub-text);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n#testConnection:hover:not(:disabled) {\n  background: var(--xxt-sub-bg);\n}\n\nbutton:disabled {\n  opacity: 0.55;\n  cursor: wait;\n}\n\n#status {\n  text-align: center;\n  font-size: 11.5px;\n  color: var(--xxt-primary);\n  white-space: pre-wrap;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n\n#status:empty {\n  display: none;\n}\n\n.popup-footer {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  padding-top: 2px;\n}\n\n.footer-note {\n  font-size: 11px;\n  color: var(--xxt-muted);\n}\n\n\n.button-row-2 {\n  display: grid;\n  grid-template-columns: 1.3fr 1fr;\n  gap: 8px;\n}\n\n.button-row-2 button:not(.chatgpt-login) {\n  padding: 9px 10px;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n.button-row-2 button:not(.chatgpt-login):hover {\n  background: var(--xxt-sub-hover);\n}\n");
     'use strict';
 void (async () => {
@@ -1654,7 +1691,7 @@ void (async () => {
 
   // 动态显示扩展真实版本号
   const verEl = $('appVersion');
-  if (verEl) verEl.textContent = 'v1.2.32.1 油猴版';
+  if (verEl) verEl.textContent = 'v1.2.39.1 油猴版';
 
   // 四套同步主题管理
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -1867,14 +1904,14 @@ void (async () => {
   if (window.top === window.self) {
     GM_registerMenuCommand('学习通助手设置', () => GM_openInTab(settingsUrl, {active: true}));
   }
-  if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*"].some(matchesRoute)) {
+  if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*"].some(matchesRoute)) {
     GM_addElement('script', {textContent: "// MAIN-world editor synchronization. Does not submit, save, fetch or change answer-card CSS directly.\n(() => {\n  'use strict';\n  if(location.pathname!=='/mooc-ans/mooc2/work/dowork'||window.__xxtHomeworkEditor117)return;\n  window.__xxtHomeworkEditor117=true;\n  const plain=body=>{const copy=body.cloneNode(true);copy.querySelectorAll('br').forEach(n=>n.replaceWith('\\n'));return copy.textContent.replace(/\\r\\n?/g,'\\n').trim();};\n  const safeText=text=>String(text).replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c])).replace(/\\n/g,'<br>');\n  document.addEventListener('xxt-homework-editor-request',event=>{\n    let request;try{request=JSON.parse(event.detail);}catch{return;}\n    if(!request||!/^[-a-z0-9]{8,100}$/.test(request.nonce||''))return;\n    const result={nonce:request.nonce,ok:false};\n    try{\n      if(!['sync','set'].includes(request.action)||!/^\\d+$/.test(request.qid||''))throw Error('不支持的编辑器操作。');\n      const root=document.getElementById('question'+request.qid),card=document.getElementById('answerSheet'+request.qid);\n      if(!root?.matches('.questionLi')||!root.isConnected||!card)throw Error('找不到当前题目或答题卡。');\n      const type=root.getAttribute('typename')||root.querySelector('.colorShallow')?.textContent||'';\n      if(!/填空|简答|论述|问答/.test(type))throw Error('该题不是受支持的文字题。');\n      const typeCode=/填空/.test(type)?2:Number(root.querySelector('[name=\"answertype'+request.qid+'\"]')?.value||4);\n      if(![2,4,9,10].includes(typeCode))throw Error('当前文字题类型未适配。');\n      const fields=[...root.querySelectorAll('textarea[id]')].filter(n=>new RegExp('^(?:answerEditor'+request.qid+'\\\\d*|answer'+request.qid+')$').test(n.id));\n      if(!fields.length||fields.length>20||!Array.isArray(request.fields)||request.fields.length!==fields.length||fields.some((n,i)=>n.id!==request.fields[i]))throw Error('编辑框数量或身份已变化。');\n      const instances=Object.values(window.UE?.instants||{}),editors=[];\n      for(const field of fields){\n        const frames=[...field.parentElement.querySelectorAll('.edui-editor iframe')];\n        if(frames.length!==1||field.disabled||field.readOnly)throw Error('编辑器目标不唯一或不可写。');\n        const matches=instances.filter(e=>e&&e.body&&e.body.ownerDocument===frames[0].contentDocument);\n        if(matches.length!==1||!matches[0].isReady||typeof matches[0].sync!=='function'||typeof matches[0].fireEvent!=='function')throw Error('学习通编辑器尚未就绪。');editors.push(matches[0]);\n      }\n      if(typeof window.loadEditorAnswerd!=='function'||typeof window.answerContentChange!=='function')throw Error('学习通答题状态回调不可用。');\n      if(!Array.isArray(request.expected)||request.expected.length!==editors.length||editors.some((e,i)=>plain(e.body)!==request.expected[i]))throw Error('编辑内容已变化，未覆盖当前文字。');\n      if(request.action==='set'){\n        if(!Array.isArray(request.values)||request.values.length!==editors.length||request.values.some(v=>typeof v!=='string'||!v.trim()||v.length>40000))throw Error('答案与编辑框数量不一致。');\n        if(editors.some((e,i)=>plain(e.body)&&plain(e.body)!==request.values[i]))throw Error('编辑框已有不同内容，已保留。');\n        if(editors.some(e=>typeof e.setContent!=='function'))throw Error('编辑器不支持写入。');\n        for(let i=0;i<editors.length;i++)editors[i].setContent(safeText(request.values[i]));\n      }\n      for(const editor of editors){editor.sync();editor.fireEvent('contentChange');}\n      window.loadEditorAnswerd(request.qid,typeCode);window.answerContentChange();\n      const values=editors.map(e=>plain(e.body)),stored=fields.map(field=>{const t=document.createElement('template');t.innerHTML=field.value;return plain(t.content);});\n      if(values.some((v,i)=>v!==stored[i]))throw Error('编辑器与提交字段不同步。');\n      const complete=values.every(Boolean);if(complete&&!card.classList.contains('active'))throw Error('文字已写入，但答题卡尚未确认。');\n      if(request.action==='set'&&values.some((v,i)=>v!==request.values[i]))throw Error('编辑器没有保留完整答案。');\n      Object.assign(result,{ok:true,complete,cardActive:card.classList.contains('active'),values});\n    }catch(error){result.error=error.message||'编辑器同步失败。';}\n    document.dispatchEvent(new CustomEvent('xxt-homework-editor-response',{detail:JSON.stringify(result)}));\n  });\n  document.documentElement.setAttribute('data-xxt-homework-editor-bridge','1.2.17');\n})();\n"})?.remove();
   }
 if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-2.chaoxing.com/exam-ans/mooc2/exam/preview*"].some(matchesRoute)) {
     GM_addElement('script', {textContent: "// Observe the site's own temporary-save callback. Never sends requests or submits an exam.\n(() => {\n  'use strict';\n  if (location.pathname !== '/exam-ans/mooc2/exam/preview') return;\n  const FLAG = '__xxtSaveObserved125';\n  let serial = 0;\n  function publishBusy() {\n    window.document?.documentElement?.setAttribute('data-xxt-exam-save-busy', window.submitOnce === true ? '1' : '0');\n  }\n  function install() {\n    try {\n      const original = window.submitForm;\n      if (typeof original !== 'function') return;\n      if (!original[FLAG]) {\n        function observed(tempSave, questionWrap, callback, ...rest) {\n          const element = questionWrap?.nodeType === 1 ? questionWrap : questionWrap?.[0];\n          const qid = element?.id?.match(/^sigleQuestionDiv_(\\d+)$/)?.[1];\n          const fields = qid && element.querySelectorAll(`[name=\"answer${qid}\"], [name=\"answers${qid}\"]`);\n          const field = fields?.length === 1 ? fields[0] : null;\n          if (tempSave !== true || !qid || !field) {\n            try { return original.call(this, tempSave, questionWrap, callback, ...rest); }\n            finally { publishBusy(); queueMicrotask(publishBusy); }\n          }\n          let requestedAnswer = field.value;\n          const observedCallback = function (...args) {\n            // The page calls this only from its successful temporary-save handler.\n            if (element.isConnected && field.value === requestedAnswer) {\n              element.setAttribute('data-xxt-exam-saved-answer', requestedAnswer);\n              element.setAttribute('data-xxt-exam-save-seq', String(++serial));\n            }\n            try { if (typeof callback === 'function') return callback.apply(this, args); }\n            finally { publishBusy(); queueMicrotask(publishBusy); }\n          };\n          try {\n            const result = original.call(this, tempSave, questionWrap, observedCallback, ...rest);\n            requestedAnswer = field.value;\n            return result;\n          } finally { publishBusy(); queueMicrotask(publishBusy); }\n        }\n        Object.defineProperty(observed, FLAG, {value: true});\n        window.submitForm = observed;\n      }\n      document.documentElement?.setAttribute('data-xxt-exam-save-observer', '1.2.5');\n      publishBusy();\n    } catch { /* Missing/changed page implementation: content script fails closed. */ }\n  }\n  install();\n  const timer = setInterval(install, 50);\n  window.addEventListener('pagehide', () => clearInterval(timer), {once: true});\n})();\n"})?.remove();
   }
-  GM_addStyle("/* content.css - 统一四套主题视觉系统（浅色毛玻璃 / 暖纸护眼 / 石墨暗夜） */\n\n/* ==================== 主题色值变量（仅作用于插件容器，绝不污染原页面） ==================== */\n\n#xxt-float,\n#xxt-answer-panel,\n#xxt-correction-review,\n#xxt-correction-entry {\n  --xxt-bg: rgba(255, 255, 255, 0.94);\n  --xxt-surface: #f8fafc;\n  --xxt-sub-bg: #f1f5f9;\n  --xxt-sub-hover: #e2e8f0;\n  --xxt-border: #e2e8f0;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #cbd5e1;\n  --xxt-text: #0f172a;\n  --xxt-sub-text: #334155;\n  --xxt-muted: #64748b;\n  --xxt-primary: #2563eb;\n  --xxt-primary-hover: #1d4ed8;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: #eff6ff;\n  --xxt-badge-text: #1d4ed8;\n  --xxt-badge-border: #bfdbfe;\n  --xxt-ok: #059669;\n  --xxt-warn: #d97706;\n  --xxt-danger: #ef4444;\n  --xxt-danger-hover: #dc2626;\n  --xxt-shadow: 0 14px 34px -10px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);\n  --xxt-blur: blur(14px);\n  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;\n  box-sizing: border-box;\n}\n\n#xxt-float[data-xxt-theme=\"paper\"],\n#xxt-answer-panel[data-xxt-theme=\"paper\"],\n#xxt-correction-review[data-xxt-theme=\"paper\"],\n#xxt-correction-entry[data-xxt-theme=\"paper\"] {\n  --xxt-bg: rgba(250, 250, 247, 0.96);\n  --xxt-surface: #f5f5f4;\n  --xxt-sub-bg: #f3f2ee;\n  --xxt-sub-hover: #e7e5e4;\n  --xxt-border: #e7e5e4;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #d6d3d1;\n  --xxt-text: #1c1917;\n  --xxt-sub-text: #44403c;\n  --xxt-muted: #78716c;\n  --xxt-primary: #059669;\n  --xxt-primary-hover: #047857;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: #ecfdf5;\n  --xxt-badge-text: #047857;\n  --xxt-badge-border: #a7f3d0;\n  --xxt-ok: #059669;\n  --xxt-warn: #d97706;\n  --xxt-danger: #dc2626;\n  --xxt-danger-hover: #b91c1c;\n  --xxt-shadow: 0 14px 30px -10px rgba(28, 25, 23, 0.16), 0 2px 6px rgba(28, 25, 23, 0.06);\n}\n\n#xxt-float[data-xxt-theme=\"dark\"],\n#xxt-answer-panel[data-xxt-theme=\"dark\"],\n#xxt-correction-review[data-xxt-theme=\"dark\"],\n#xxt-correction-entry[data-xxt-theme=\"dark\"] {\n  color-scheme: dark;\n  --xxt-bg: rgba(24, 24, 27, 0.95);\n  --xxt-surface: #09090b;\n  --xxt-sub-bg: #27272a;\n  --xxt-sub-hover: #3f3f46;\n  --xxt-border: #3f3f46;\n  --xxt-input-bg: #09090b;\n  --xxt-input-border: #3f3f46;\n  --xxt-text: #f4f4f5;\n  --xxt-sub-text: #e4e4e7;\n  --xxt-muted: #a1a1aa;\n  --xxt-primary: #3b82f6;\n  --xxt-primary-hover: #2563eb;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: rgba(59, 130, 246, 0.16);\n  --xxt-badge-text: #93c5fd;\n  --xxt-badge-border: rgba(59, 130, 246, 0.35);\n  --xxt-ok: #34d399;\n  --xxt-warn: #fbbf24;\n  --xxt-danger: #ef4444;\n  --xxt-danger-hover: #dc2626;\n  --xxt-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.55);\n}\n\n#xxt-float *,\n#xxt-answer-panel *,\n#xxt-correction-review * {\n  box-sizing: border-box;\n}\n\n/* ==================== 题目页浮动面板 ==================== */\n\n#xxt-float {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  width: 288px;\n  background: var(--xxt-bg);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  border: 1px solid var(--xxt-border);\n  border-radius: 16px;\n  box-shadow: var(--xxt-shadow);\n  z-index: 999999;\n  font-size: 12px;\n  line-height: 1.4;\n  color: var(--xxt-text);\n  overflow: hidden;\n  user-select: none;\n  transition: width 0.2s ease, border-radius 0.2s ease, background 0.2s ease, border-color 0.2s ease;\n}\n\n#xxt-float.xxt-minimized {\n  width: auto;\n  border-radius: 999px;\n}\n\n#xxt-float-header {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 13px;\n  border-bottom: 1px solid var(--xxt-border);\n  cursor: move;\n}\n\n#xxt-float.xxt-minimized #xxt-float-header {\n  padding: 8px 14px;\n  border-bottom: none;\n}\n\n.xxt-header-left,\n.xxt-header-right {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.xxt-status-dot {\n  width: 8px;\n  height: 8px;\n  border-radius: 999px;\n  background: var(--xxt-ok);\n  flex-shrink: 0;\n}\n\n.xxt-status-dot.running {\n  background: var(--xxt-warn);\n  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);\n}\n\n#xxt-float-title {\n  font-weight: 600;\n  font-size: 12.5px;\n  color: var(--xxt-text);\n  display: inline-flex;\n  align-items: center;\n  white-space: nowrap;\n}\n\n.xxt-title-sep {\n  opacity: 0;\n  width: 5px;\n  display: inline-block;\n  overflow: hidden;\n}\n\n.xxt-mode-badge {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  border-radius: 6px;\n  font-size: 11px;\n  font-weight: 500;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-capsule-info {\n  display: none;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  white-space: nowrap;\n}\n\n#xxt-float.xxt-minimized .xxt-capsule-info:not(:empty) {\n  display: inline;\n}\n\n#xxt-float.xxt-minimized .xxt-mode-badge,\n#xxt-float.xxt-minimized #xxt-float-theme {\n  display: none;\n}\n\n.xxt-theme-pill {\n  padding: 2px 7px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.15s ease;\n}\n\n.xxt-theme-pill:hover {\n  background: var(--xxt-sub-hover);\n}\n\n#xxt-float-toggle {\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border: none;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 12px;\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n#xxt-float-toggle:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n#xxt-float-body {\n  padding: 12px 13px 13px;\n}\n\n.xxt-status-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  margin-bottom: 6px;\n  font-size: 11.5px;\n}\n\n#xxt-float-status {\n  color: var(--xxt-muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n#xxt-float-count {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--xxt-sub-text);\n  flex-shrink: 0;\n}\n\n.xxt-progress-track {\n  height: 4px;\n  border-radius: 999px;\n  background: var(--xxt-sub-bg);\n  overflow: hidden;\n  margin-bottom: 10px;\n}\n\n#xxt-float-progress-bar {\n  height: 100%;\n  width: 100%;\n  border-radius: 999px;\n  background: var(--xxt-ok);\n  opacity: 0.35;\n  transition: width 0.25s ease, background 0.2s ease, opacity 0.2s ease;\n}\n\n#xxt-float-progress-bar.active {\n  background: var(--xxt-primary);\n  opacity: 1;\n}\n\n/* ==================== 按钮区 ==================== */\n\n#xxt-float-actions {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 9px;\n}\n\n.xxt-btn-hero {\n  width: 100%;\n  padding: 10px 12px;\n  border: none;\n  border-radius: 11px;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 13px;\n  font-weight: 600;\n  letter-spacing: 0.3px;\n  cursor: pointer;\n  transition: background 0.15s ease, opacity 0.15s ease, transform 0.1s ease;\n}\n\n.xxt-btn-hero:hover:not(:disabled) {\n  background: var(--xxt-primary-hover);\n}\n\n.xxt-btn-hero.running {\n  background: var(--xxt-danger);\n}\n\n.xxt-btn-hero.running:hover:not(:disabled) {\n  background: var(--xxt-danger-hover);\n}\n\n.xxt-btn-hero:disabled {\n  opacity: 0.6;\n  cursor: wait;\n}\n\n.xxt-tools-area {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.xxt-tools-area.xxt-collapsed {\n  display: none;\n}\n\n.xxt-tools-grid {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 6px;\n}\n\n.xxt-btn {\n  padding: 7px 8px;\n  border-radius: 9px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  text-align: center;\n  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;\n}\n\n.xxt-btn:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n  color: var(--xxt-text);\n}\n\n.xxt-btn.running {\n  background: var(--xxt-danger);\n  border-color: var(--xxt-danger);\n  color: #ffffff;\n}\n\n.xxt-btn-clear:hover:not(:disabled) {\n  border-color: var(--xxt-danger);\n  color: var(--xxt-danger);\n}\n\n.xxt-btn-reuse {\n  width: 100%;\n  background: var(--xxt-badge-bg);\n  border-color: var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n}\n\n.xxt-btn-reuse:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n.xxt-bottom-row {\n  display: flex;\n  gap: 6px;\n  align-items: stretch;\n}\n\n.xxt-answer-split {\n  flex: 1;\n  display: flex;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  overflow: hidden;\n}\n\n.xxt-split-main,\n.xxt-split-edit {\n  border: none;\n  background: transparent;\n  color: var(--xxt-sub-text);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 8px 10px;\n  cursor: pointer;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n.xxt-split-main {\n  flex: 1;\n  text-align: center;\n}\n\n.xxt-split-edit {\n  border-left: 1px solid var(--xxt-border);\n  padding: 8px 11px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n}\n\n.xxt-split-main:hover,\n.xxt-split-edit:hover {\n  background: var(--xxt-sub-hover);\n  color: var(--xxt-text);\n}\n\n.xxt-btn-answer-full {\n  flex: 1;\n  padding: 8px 10px;\n  border-radius: 10px;\n  font-size: 12px;\n}\n\n.xxt-icon-toggle {\n  width: 36px;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;\n}\n\n.xxt-icon-toggle:hover {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-icon-toggle.xxt-expanded {\n  background: var(--xxt-badge-bg);\n  border-color: var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n}\n\n.xxt-icon-toggle svg {\n  transition: transform 0.18s ease;\n}\n\n.xxt-icon-toggle.xxt-expanded svg {\n  transform: rotate(180deg);\n}\n\n/* ==================== 单行可折叠日志 ==================== */\n\n#xxt-float-log-wrap {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  overflow: hidden;\n}\n\n#xxt-float-log-toggle {\n  width: 100%;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border: none;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11px;\n  cursor: pointer;\n  text-align: left;\n}\n\n#xxt-float-log-toggle:hover {\n  color: var(--xxt-text);\n}\n\n#xxt-float-log-latest {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n\n#xxt-float-log-label {\n  flex-shrink: 0;\n  font-weight: 500;\n}\n\n#xxt-float-log {\n  display: none;\n  max-height: 170px;\n  overflow-y: auto;\n  padding: 6px 10px 8px;\n  border-top: 1px solid var(--xxt-border);\n  font-size: 11px;\n  color: var(--xxt-muted);\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n}\n\n#xxt-float-log-wrap.xxt-log-open #xxt-float-log {\n  display: block;\n}\n\n#xxt-float-log div {\n  padding: 2px 0;\n  line-height: 1.45;\n  word-break: break-all;\n}\n\n#xxt-float-log::-webkit-scrollbar,\n.xxt-ap-list::-webkit-scrollbar,\n#xxt-correction-review::-webkit-scrollbar {\n  width: 5px;\n}\n\n#xxt-float-log::-webkit-scrollbar-thumb,\n.xxt-ap-list::-webkit-scrollbar-thumb,\n#xxt-correction-review::-webkit-scrollbar-thumb {\n  background: var(--xxt-border);\n  border-radius: 999px;\n}\n\n/* ==================== 题目旁标签 ==================== */\n\n.xxt-answer-tag {\n  margin: 8px 0;\n  padding: 8px 12px;\n  background: rgba(16, 185, 129, 0.1);\n  border-left: 3px solid #10b981;\n  border-radius: 6px;\n  font-size: 13px;\n  color: #1e293b;\n  line-height: 1.6;\n}\n\n.xxt-answer-tag strong {\n  color: #059669;\n  font-size: 13.5px;\n}\n\n.xxt-debug-tag {\n  margin: 4px 0;\n  padding: 6px 10px;\n  background: rgba(37, 99, 235, 0.08);\n  border-left: 3px solid #2563eb;\n  border-radius: 6px;\n  font-size: 12px;\n  color: #1e40af;\n}\n\n.xxt-ocr-tag {\n  margin: 8px 0;\n  padding: 8px 12px;\n  background: rgba(239, 68, 68, 0.08);\n  border-left: 3px solid #ef4444;\n  border-radius: 6px;\n  font-size: 13px;\n  color: #1e293b;\n  line-height: 1.6;\n}\n\n/* ==================== 右侧「答案与纠正」侧边栏 ==================== */\n\n#xxt-answer-panel {\n  position: fixed;\n  top: 0;\n  right: -420px;\n  width: 400px;\n  height: 100vh;\n  background: var(--xxt-bg);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  border-left: 1px solid var(--xxt-border);\n  z-index: 999998;\n  color: var(--xxt-text);\n  display: flex;\n  flex-direction: column;\n  transition: right 0.25s ease;\n  box-shadow: var(--xxt-shadow);\n  font-size: 12.5px;\n}\n\n#xxt-answer-panel.open {\n  right: 0;\n}\n\n.xxt-ap-header {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  padding: 13px 16px;\n  border-bottom: 1px solid var(--xxt-border);\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n  flex-shrink: 0;\n}\n\n.xxt-ap-header button {\n  width: 28px;\n  height: 28px;\n  border-radius: 8px;\n  background: transparent;\n  border: none;\n  color: var(--xxt-muted);\n  font-size: 18px;\n  cursor: pointer;\n}\n\n.xxt-ap-header button:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n.xxt-ap-audit-summary {\n  margin: 10px 14px 0;\n  padding: 8px 10px;\n  border-radius: 9px;\n  background: var(--xxt-badge-bg);\n  border: 1px solid var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.xxt-ap-empty {\n  text-align: center;\n  padding: 60px 16px;\n  color: var(--xxt-muted);\n  font-size: 13px;\n}\n\n.xxt-ap-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 12px 14px;\n}\n\n.xxt-ap-item {\n  padding: 10px 12px;\n  margin-bottom: 9px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  border-left: 3px solid var(--xxt-border);\n  border-radius: 10px;\n}\n\n.xxt-ap-item.has-answer {\n  border-left-color: var(--xxt-ok);\n}\n\n.xxt-ap-item.no-answer {\n  opacity: 0.78;\n}\n\n.xxt-ap-num {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  margin-bottom: 4px;\n}\n\n.xxt-ap-type {\n  color: var(--xxt-primary);\n  font-weight: 500;\n}\n\n.xxt-ap-source {\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-ap-title {\n  font-size: 12px;\n  color: var(--xxt-sub-text);\n  margin-bottom: 5px;\n  line-height: 1.45;\n}\n\n.xxt-ap-audit-msg {\n  font-size: 11px;\n  color: var(--xxt-muted);\n  margin-bottom: 4px;\n}\n\n.xxt-ap-answer b {\n  color: var(--xxt-ok);\n  font-size: 13.5px;\n}\n\n.xxt-ap-pending {\n  color: var(--xxt-muted);\n  font-style: italic;\n}\n\n#xxt-answer-panel details {\n  margin-top: 7px;\n  padding-top: 6px;\n  border-top: 1px dashed var(--xxt-border);\n  font-size: 12px;\n}\n\n#xxt-answer-panel summary {\n  cursor: pointer;\n  color: var(--xxt-muted);\n  font-weight: 500;\n}\n\n.xxt-ap-opts {\n  margin-top: 6px;\n  color: var(--xxt-sub-text);\n  line-height: 1.5;\n}\n\n#xxt-answer-panel textarea {\n  width: 100%;\n  min-height: 60px;\n  margin: 6px 0;\n  padding: 7px 9px;\n  border-radius: 8px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 12px;\n  outline: none;\n}\n\n.xxt-ap-corr-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n#xxt-answer-panel details button {\n  padding: 6px 10px;\n  border-radius: 7px;\n  border: none;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n#xxt-answer-panel details button.xxt-btn-danger-ghost {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-danger);\n  border: 1px solid var(--xxt-border);\n}\n\n.xxt-correction-hint,\n#xxt-correction-status {\n  margin: 6px 14px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n#xxt-ap-clear-cache {\n  margin: 8px 14px 14px;\n  padding: 9px;\n  background: var(--xxt-sub-bg);\n  border: 1px solid var(--xxt-border);\n  border-radius: 10px;\n  color: var(--xxt-danger);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background 0.15s ease;\n}\n\n#xxt-ap-clear-cache:hover {\n  background: var(--xxt-sub-hover);\n}\n\n/* ==================== 成绩详情页纠错面板（与浮窗视觉统一） ==================== */\n\n#xxt-correction-entry {\n  position: fixed;\n  right: 20px;\n  top: 26px;\n  z-index: 2147483600;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n  padding: 7px 16px 7px 10px;\n  border-radius: 999px;\n  border: 1.5px solid rgba(37, 99, 235, 0.34);\n  background: rgba(255, 255, 255, 0.94);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  color: #1d4ed8;\n  box-shadow: 0 8px 22px -8px rgba(37, 99, 235, 0.28), 0 2px 6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);\n  cursor: pointer;\n  appearance: none;\n  -webkit-appearance: none;\n  outline: none;\n  text-decoration: none;\n  text-shadow: none;\n  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif !important;\n  font-size: 13px !important;\n  font-weight: 600 !important;\n  line-height: 1.2 !important;\n  letter-spacing: 0.6px;\n  -webkit-font-smoothing: antialiased;\n  text-rendering: optimizeLegibility;\n  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;\n}\n\n#xxt-correction-entry .xxt-entry-icon {\n  width: 20px;\n  height: 20px;\n  border-radius: 999px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(37, 99, 235, 0.12);\n  color: #2563eb;\n  flex-shrink: 0;\n  transition: background 0.18s ease, color 0.18s ease;\n}\n\n#xxt-correction-entry .xxt-entry-label {\n  display: inline-block;\n  line-height: 1.2;\n}\n\n#xxt-correction-entry:hover {\n  border-color: rgba(37, 99, 235, 0.62);\n  background: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.36), 0 3px 8px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff;\n  transform: translateY(-1px);\n}\n\n#xxt-correction-entry:active {\n  transform: translateY(0);\n}\n\n#xxt-correction-entry[aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);\n  border-color: rgba(29, 78, 216, 0.88);\n  color: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.52), 0 2px 6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.25);\n}\n\n#xxt-correction-entry[aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.2);\n  color: #ffffff;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"] {\n  background: rgba(250, 250, 247, 0.96);\n  border-color: rgba(5, 150, 105, 0.36);\n  color: #047857;\n  box-shadow: 0 8px 20px -8px rgba(5, 150, 105, 0.24), 0 2px 6px rgba(28, 25, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"] .xxt-entry-icon {\n  background: rgba(5, 150, 105, 0.12);\n  color: #059669;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"]:hover {\n  border-color: rgba(5, 150, 105, 0.64);\n  background: #fafaf7;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"][aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #059669 0%, #047857 100%);\n  border-color: rgba(4, 120, 87, 0.88);\n  color: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(5, 150, 105, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"][aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.2);\n  color: #ffffff;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"] {\n  background: rgba(24, 24, 27, 0.94);\n  border-color: rgba(96, 165, 250, 0.44);\n  color: #f4f4f5;\n  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"] .xxt-entry-icon {\n  background: rgba(59, 130, 246, 0.22);\n  color: #60a5fa;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"]:hover {\n  border-color: rgba(96, 165, 250, 0.72);\n  background: #27272a;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"][aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);\n  border-color: rgba(96, 165, 250, 0.65);\n  color: #ffffff;\n  box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"][aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.22);\n  color: #ffffff;\n}\n\n#xxt-correction-review[hidden] {\n  display: none !important;\n}\n\n#xxt-correction-review {\n  position: fixed;\n  right: 20px;\n  top: 74px;\n  z-index: 2147483600;\n  width: 372px;\n  max-height: 82vh;\n  overflow: auto;\n  background: var(--xxt-bg);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  color: var(--xxt-text);\n  border: 1px solid var(--xxt-border);\n  border-radius: 16px;\n  box-shadow: var(--xxt-shadow);\n  font-size: 12.5px;\n  line-height: 1.5;\n  -webkit-font-smoothing: antialiased;\n}\n\n#xxt-correction-review button,\n#xxt-correction-review input,\n#xxt-correction-review select {\n  font-family: inherit;\n  box-sizing: border-box;\n}\n\n.xxt-review-intro {\n  margin: 0;\n  padding: 7px 10px;\n  border-radius: 9px;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.xxt-review-header {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 11px 14px;\n  border-bottom: 1px solid var(--xxt-border);\n}\n\n.xxt-review-title-wrap {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.xxt-review-header h3 {\n  margin: 0;\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n}\n\n.xxt-review-ver {\n  padding: 1px 6px;\n  border-radius: 6px;\n  font-size: 10.5px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-review-head-actions {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n.xxt-review-head-btn {\n  padding: 3px 7px;\n  border: none;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n.xxt-review-head-btn:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n.xxt-review-body {\n  padding: 12px 14px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n}\n\n.xxt-review-stats {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 8px;\n}\n\n.xxt-stat-card {\n  padding: 8px 6px;\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  text-align: center;\n}\n\n.xxt-stat-card strong {\n  display: block;\n  font-size: 15px;\n  font-weight: 700;\n  color: var(--xxt-ok);\n  line-height: 1.3;\n}\n\n.xxt-stat-card.xxt-stat-warn strong {\n  color: var(--xxt-warn);\n}\n\n.xxt-stat-card:last-child strong {\n  color: var(--xxt-text);\n}\n\n.xxt-stat-card span {\n  font-size: 11px;\n  color: var(--xxt-muted);\n}\n\n.xxt-review-meta,\n.xxt-review-note,\n.xxt-review-foot {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.55;\n}\n\n#xxt-review-saved {\n  white-space: pre-line;\n  padding: 6px 9px;\n  border-radius: 8px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  color: var(--xxt-sub-text);\n}\n\n.xxt-review-meta:empty,\n.xxt-review-note:empty {\n  display: none;\n}\n\n.xxt-review-sub-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 7px;\n}\n\n.xxt-review-sub-row button,\n#xxt-review-suggest,\n#xxt-review-evidence button {\n  padding: 7px 10px;\n  border-radius: 9px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n.xxt-review-sub-row button:hover:not(:disabled),\n#xxt-review-suggest:hover:not(:disabled),\n#xxt-review-evidence button:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-review-sub-row button[aria-expanded=\"true\"] {\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border-color: var(--xxt-badge-border);\n  font-weight: 600;\n}\n\n.xxt-review-primary,\n.xxt-review-primary-sm {\n  width: 100%;\n  padding: 9px 12px;\n  border: none;\n  border-radius: 10px;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n  transition: background 0.15s ease, opacity 0.15s ease;\n}\n\n.xxt-review-primary:hover:not(:disabled),\n.xxt-review-primary-sm:hover:not(:disabled) {\n  background: var(--xxt-primary-hover);\n}\n\n.xxt-review-primary:disabled,\n.xxt-review-primary-sm:disabled,\n#xxt-correction-review button:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.xxt-review-switch {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  font-size: 12px;\n  color: var(--xxt-sub-text);\n  cursor: pointer;\n}\n\n.xxt-review-switch input[type=\"checkbox\"] {\n  width: 15px;\n  height: 15px;\n  accent-color: var(--xxt-primary);\n  cursor: pointer;\n}\n\n#xxt-review-wrong[hidden],\n#xxt-review-saved-list[hidden] {\n  display: none !important;\n}\n\n#xxt-review-wrong,\n#xxt-review-saved-list {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  padding: 8px 10px;\n  max-height: 220px;\n  overflow-y: auto;\n}\n\n.xxt-saved-head {\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n  padding-bottom: 6px;\n  margin-bottom: 6px;\n  border-bottom: 1px solid var(--xxt-border);\n}\n\n.xxt-saved-item {\n  padding: 6px 0;\n  border-top: 1px solid var(--xxt-border);\n}\n\n.xxt-saved-item:first-of-type {\n  border-top: none;\n  padding-top: 0;\n}\n\n.xxt-saved-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.xxt-saved-top b {\n  font-size: 11.5px;\n  color: var(--xxt-text);\n  line-height: 1.4;\n  flex: 1;\n  min-width: 0;\n}\n\n.xxt-saved-badge {\n  flex-shrink: 0;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  font-weight: 500;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-saved-badge-warn {\n  background: rgba(217, 119, 6, 0.14);\n  color: var(--xxt-warn);\n  border-color: rgba(217, 119, 6, 0.35);\n}\n\n.xxt-saved-answer {\n  margin: 3px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-ok);\n  font-weight: 600;\n}\n\n.xxt-saved-warn {\n  margin: 3px 0 0;\n  font-size: 11px;\n  color: var(--xxt-warn);\n}\n\n.xxt-saved-empty,\n.xxt-saved-more {\n  margin: 4px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n.xxt-review-item {\n  padding: 7px 0;\n  border-top: 1px solid var(--xxt-border);\n}\n\n.xxt-review-item:first-child {\n  border-top: none;\n  padding-top: 0;\n}\n\n.xxt-review-item b {\n  font-size: 12px;\n  color: var(--xxt-text);\n}\n\n.xxt-review-item p {\n  margin: 3px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n}\n\n.xxt-review-item p.xxt-diff-expect {\n  color: var(--xxt-ok);\n  font-weight: 600;\n}\n\n.xxt-review-item p.xxt-diff-pending {\n  color: var(--xxt-warn);\n  font-weight: 500;\n}\n\n.xxt-review-item p.xxt-diff-history {\n  color: var(--xxt-muted);\n  font-size: 11px;\n}\n\n#xxt-review-evidence {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  max-height: 168px;\n  overflow-y: auto;\n  padding-right: 2px;\n}\n\n#xxt-review-evidence:empty {\n  display: none;\n}\n\n#xxt-review-evidence > div {\n  flex-shrink: 0;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 9px;\n  border-radius: 8px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n}\n\n#xxt-review-evidence .xxt-ev-text {\n  flex: 1;\n  min-width: 0;\n  line-height: 1.45;\n}\n\n#xxt-review-evidence button {\n  padding: 3px 8px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n#xxt-review-manual {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  padding: 8px 10px;\n}\n\n#xxt-review-manual summary {\n  cursor: pointer;\n  font-weight: 600;\n  color: var(--xxt-sub-text);\n}\n\n#xxt-review-manual-slot[hidden] {\n  display: none !important;\n}\n\n.xxt-review-manual-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.xxt-manual-toolbar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.xxt-manual-tabs {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 4px;\n  padding: 3px;\n  border-radius: 9px;\n  background: var(--xxt-sub-bg);\n  border: 1px solid var(--xxt-border);\n}\n\n.xxt-manual-tab {\n  padding: 5px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n.xxt-manual-tab[aria-selected=\"true\"] {\n  background: var(--xxt-bg);\n  color: var(--xxt-text);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);\n}\n\n#xxt-review-question {\n  width: 100%;\n  padding: 6px 9px;\n  border-radius: 8px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 11.5px;\n  outline: none;\n}\n\n#xxt-review-question option {\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n}\n\n#xxt-review-manual-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  max-height: 310px;\n  overflow-y: auto;\n  padding-right: 2px;\n}\n\n.xxt-manual-card {\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 9px;\n  border-radius: 9px;\n  background: var(--xxt-bg);\n  border: 1px solid var(--xxt-border);\n  transition: border-color 0.15s ease;\n}\n\n.xxt-manual-card-active {\n  border-color: var(--xxt-badge-border);\n  box-shadow: 0 0 0 1px var(--xxt-badge-border);\n}\n\n.xxt-manual-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.xxt-manual-card-head b {\n  font-size: 12px;\n  color: var(--xxt-text);\n}\n\n.xxt-manual-badge {\n  flex-shrink: 0;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  font-weight: 500;\n}\n\n.xxt-manual-badge-ok {\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-manual-badge-warn {\n  background: rgba(217, 119, 6, 0.14);\n  color: var(--xxt-warn);\n  border: 1px solid rgba(217, 119, 6, 0.35);\n}\n\n.xxt-manual-qtext,\n#xxt-review-question-text {\n  margin: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n  max-height: 110px;\n  overflow-y: auto;\n  line-height: 1.45;\n}\n\n.xxt-manual-qtext:empty,\n#xxt-review-question-text:empty {\n  display: none;\n}\n\n.xxt-manual-proof {\n  margin: 0;\n  font-size: 11px;\n  color: var(--xxt-warn);\n  line-height: 1.4;\n}\n\n.xxt-manual-card-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n#xxt-review-answer,\n.xxt-manual-inline-input {\n  flex: 1;\n  min-width: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 11.5px;\n  outline: none;\n}\n\n#xxt-review-answer:focus,\n.xxt-manual-inline-input:focus {\n  border-color: var(--xxt-primary);\n}\n\n#xxt-review-suggest,\n.xxt-manual-inline-suggest {\n  flex-shrink: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n#xxt-review-suggest:hover:not(:disabled),\n.xxt-manual-inline-suggest:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-manual-card-row .xxt-review-primary-sm,\n.xxt-manual-inline-save {\n  width: auto;\n  flex-shrink: 0;\n  padding: 6px 11px;\n  border-radius: 7px;\n  font-size: 11.5px;\n}\n\n.xxt-manual-empty {\n  margin: 2px 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n#xxt-review-status {\n  font-size: 11.5px;\n  color: var(--xxt-primary);\n  min-height: 0;\n}\n\n#xxt-review-status:empty {\n  display: none;\n}\n\n#xxt-float.xxt-touch-float {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  width: var(--xxt-float-user-width, 288px);\n  height: var(--xxt-float-user-height, auto);\n  max-width: var(--xxt-float-max-width, calc(100vw - 20px));\n  max-height: var(--xxt-float-max-height, calc(100dvh - 20px));\n  transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n#xxt-float.xxt-touch-float.xxt-minimized {\n  width: max-content;\n  height: auto;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-header {\n  flex: 0 0 auto;\n  gap: 5px;\n  padding: 4px 8px;\n  touch-action: none;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-body {\n  min-height: 0;\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n\n#xxt-float.xxt-touch-float .xxt-header-left {\n  flex: 1 1 auto;\n  overflow: hidden;\n}\n\n#xxt-float.xxt-touch-float .xxt-header-right {\n  flex: 0 0 auto;\n  gap: 4px;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-title {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n#xxt-float .xxt-float-resize {\n  flex: 0 0 36px;\n  height: 36px;\n  padding: 0;\n  border: 1px solid var(--xxt-border);\n  border-radius: 8px;\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n  font: inherit;\n  font-size: 19px;\n  cursor: nwse-resize;\n  touch-action: none;\n}\n\n#xxt-float.xxt-minimized .xxt-float-resize {\n  display: none;\n}\n\n@media (max-width: 640px), (pointer: coarse) {\n  #xxt-float.xxt-touch-float #xxt-float-header button {\n    min-height: 36px;\n  }\n\n  #xxt-float .xxt-btn-hero,\n  #xxt-float .xxt-btn,\n  #xxt-float .xxt-split-main,\n  #xxt-float .xxt-split-edit,\n  #xxt-float .xxt-icon-toggle,\n  #xxt-correction-review .xxt-review-primary,\n  #xxt-correction-review .xxt-review-sub-row button {\n    min-height: 38px;\n  }\n\n  #xxt-answer-panel {\n    box-sizing: border-box;\n    width: min(400px, 100vw);\n    height: 100dvh;\n    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);\n    z-index: 2147483599;\n  }\n\n  #xxt-answer-panel .xxt-ap-list {\n    min-height: 0;\n    overscroll-behavior: contain;\n  }\n\n  #xxt-correction-entry {\n    right: max(10px, env(safe-area-inset-right));\n    top: max(10px, env(safe-area-inset-top));\n    min-height: 38px;\n  }\n\n  #xxt-correction-review {\n    --xxt-review-top: calc(max(10px, env(safe-area-inset-top)) + 46px);\n    box-sizing: border-box;\n    right: max(10px, env(safe-area-inset-right));\n    top: var(--xxt-review-top);\n    width: min(372px, calc(100vw - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))));\n    max-height: calc(100dvh - var(--xxt-review-top) - max(10px, env(safe-area-inset-bottom)));\n    overscroll-behavior: contain;\n  }\n\n  #xxt-correction-review .xxt-review-header {\n    position: sticky;\n    top: 0;\n    z-index: 1;\n    background: var(--xxt-bg);\n  }\n\n  #xxt-correction-review .xxt-review-sub-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  #xxt-correction-review .xxt-manual-card-row {\n    flex-wrap: wrap;\n  }\n\n  #xxt-correction-review .xxt-manual-inline-input {\n    flex-basis: 8em;\n  }\n}\n");
-  if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1.chaoxing.com/mycourse/studentstudy*","https://mooc1-1.chaoxing.com/mycourse/studentstudy*","https://mooc1-2.chaoxing.com/mycourse/studentstudy*","https://mooc1.chaoxing.com/work/dojoing*","https://mooc1-1.chaoxing.com/work/dojoing*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-2.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1.chaoxing.com/ananas/modules/work/*"].some(matchesRoute)) {
+  GM_addStyle("/* content.css - 统一四套主题视觉系统（浅色毛玻璃 / 暖纸护眼 / 石墨暗夜） */\n\n/* ==================== 主题色值变量（仅作用于插件容器，绝不污染原页面） ==================== */\n\n.questionLi button.xxt-homework-correct {\n  display: inline-flex;\n  align-items: center;\n  margin: 10px 0 0;\n  padding: 5px 12px;\n  border: 1px solid #bfdbfe;\n  border-radius: 16px;\n  background: #eff6ff;\n  color: #1d4ed8;\n  font: 500 13px/18px system-ui, sans-serif;\n  cursor: pointer;\n}\n.questionLi button.xxt-homework-correct:is(:hover, :focus-visible) {\n  background: #1d4ed8;\n  color: white;\n}\n\n#xxt-float,\n#xxt-answer-panel,\n#xxt-correction-review,\n#xxt-correction-entry {\n  --xxt-bg: rgba(255, 255, 255, 0.94);\n  --xxt-surface: #f8fafc;\n  --xxt-sub-bg: #f1f5f9;\n  --xxt-sub-hover: #e2e8f0;\n  --xxt-border: #e2e8f0;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #cbd5e1;\n  --xxt-text: #0f172a;\n  --xxt-sub-text: #334155;\n  --xxt-muted: #64748b;\n  --xxt-primary: #2563eb;\n  --xxt-primary-hover: #1d4ed8;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: #eff6ff;\n  --xxt-badge-text: #1d4ed8;\n  --xxt-badge-border: #bfdbfe;\n  --xxt-ok: #059669;\n  --xxt-warn: #d97706;\n  --xxt-danger: #ef4444;\n  --xxt-danger-hover: #dc2626;\n  --xxt-shadow: 0 14px 34px -10px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);\n  --xxt-blur: blur(14px);\n  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;\n  box-sizing: border-box;\n}\n\n#xxt-float[data-xxt-theme=\"paper\"],\n#xxt-answer-panel[data-xxt-theme=\"paper\"],\n#xxt-correction-review[data-xxt-theme=\"paper\"],\n#xxt-correction-entry[data-xxt-theme=\"paper\"] {\n  --xxt-bg: rgba(250, 250, 247, 0.96);\n  --xxt-surface: #f5f5f4;\n  --xxt-sub-bg: #f3f2ee;\n  --xxt-sub-hover: #e7e5e4;\n  --xxt-border: #e7e5e4;\n  --xxt-input-bg: #ffffff;\n  --xxt-input-border: #d6d3d1;\n  --xxt-text: #1c1917;\n  --xxt-sub-text: #44403c;\n  --xxt-muted: #78716c;\n  --xxt-primary: #059669;\n  --xxt-primary-hover: #047857;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: #ecfdf5;\n  --xxt-badge-text: #047857;\n  --xxt-badge-border: #a7f3d0;\n  --xxt-ok: #059669;\n  --xxt-warn: #d97706;\n  --xxt-danger: #dc2626;\n  --xxt-danger-hover: #b91c1c;\n  --xxt-shadow: 0 14px 30px -10px rgba(28, 25, 23, 0.16), 0 2px 6px rgba(28, 25, 23, 0.06);\n}\n\n#xxt-float[data-xxt-theme=\"dark\"],\n#xxt-answer-panel[data-xxt-theme=\"dark\"],\n#xxt-correction-review[data-xxt-theme=\"dark\"],\n#xxt-correction-entry[data-xxt-theme=\"dark\"] {\n  color-scheme: dark;\n  --xxt-bg: rgba(24, 24, 27, 0.95);\n  --xxt-surface: #09090b;\n  --xxt-sub-bg: #27272a;\n  --xxt-sub-hover: #3f3f46;\n  --xxt-border: #3f3f46;\n  --xxt-input-bg: #09090b;\n  --xxt-input-border: #3f3f46;\n  --xxt-text: #f4f4f5;\n  --xxt-sub-text: #e4e4e7;\n  --xxt-muted: #a1a1aa;\n  --xxt-primary: #3b82f6;\n  --xxt-primary-hover: #2563eb;\n  --xxt-primary-text: #ffffff;\n  --xxt-badge-bg: rgba(59, 130, 246, 0.16);\n  --xxt-badge-text: #93c5fd;\n  --xxt-badge-border: rgba(59, 130, 246, 0.35);\n  --xxt-ok: #34d399;\n  --xxt-warn: #fbbf24;\n  --xxt-danger: #ef4444;\n  --xxt-danger-hover: #dc2626;\n  --xxt-shadow: 0 18px 38px -10px rgba(0, 0, 0, 0.55);\n}\n\n#xxt-float *,\n#xxt-answer-panel *,\n#xxt-correction-review * {\n  box-sizing: border-box;\n}\n\n/* ==================== 题目页浮动面板 ==================== */\n\n#xxt-float {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  width: 288px;\n  background: var(--xxt-bg);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  border: 1px solid var(--xxt-border);\n  border-radius: 16px;\n  box-shadow: var(--xxt-shadow);\n  z-index: 999999;\n  font-size: 12px;\n  line-height: 1.4;\n  color: var(--xxt-text);\n  overflow: hidden;\n  user-select: none;\n  transition: width 0.2s ease, border-radius 0.2s ease, background 0.2s ease, border-color 0.2s ease;\n}\n\n#xxt-float.xxt-minimized {\n  width: auto;\n  border-radius: 999px;\n}\n\n#xxt-float-header {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 13px;\n  border-bottom: 1px solid var(--xxt-border);\n  cursor: move;\n}\n\n#xxt-float.xxt-minimized #xxt-float-header {\n  padding: 8px 14px;\n  border-bottom: none;\n}\n\n.xxt-header-left,\n.xxt-header-right {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n}\n\n.xxt-status-dot {\n  width: 8px;\n  height: 8px;\n  border-radius: 999px;\n  background: var(--xxt-ok);\n  flex-shrink: 0;\n}\n\n.xxt-status-dot.running {\n  background: var(--xxt-warn);\n  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22);\n}\n\n#xxt-float-title {\n  font-weight: 600;\n  font-size: 12.5px;\n  color: var(--xxt-text);\n  display: inline-flex;\n  align-items: center;\n  white-space: nowrap;\n}\n\n.xxt-title-sep {\n  opacity: 0;\n  width: 5px;\n  display: inline-block;\n  overflow: hidden;\n}\n\n.xxt-mode-badge {\n  display: inline-flex;\n  align-items: center;\n  padding: 1px 6px;\n  border-radius: 6px;\n  font-size: 11px;\n  font-weight: 500;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-capsule-info {\n  display: none;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  white-space: nowrap;\n}\n\n#xxt-float.xxt-minimized .xxt-capsule-info:not(:empty) {\n  display: inline;\n}\n\n#xxt-float.xxt-minimized .xxt-mode-badge,\n#xxt-float.xxt-minimized #xxt-float-theme {\n  display: none;\n}\n\n.xxt-theme-pill {\n  padding: 2px 7px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11px;\n  line-height: 1.4;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.15s ease;\n}\n\n.xxt-theme-pill:hover {\n  background: var(--xxt-sub-hover);\n}\n\n#xxt-float-toggle {\n  min-width: 24px;\n  height: 24px;\n  padding: 0 6px;\n  border: none;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 12px;\n  cursor: pointer;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n#xxt-float-toggle:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n#xxt-float-body {\n  padding: 12px 13px 13px;\n}\n\n.xxt-status-meta {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  margin-bottom: 6px;\n  font-size: 11.5px;\n}\n\n#xxt-float-status {\n  color: var(--xxt-muted);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n#xxt-float-count {\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--xxt-sub-text);\n  flex-shrink: 0;\n}\n\n.xxt-progress-track {\n  height: 4px;\n  border-radius: 999px;\n  background: var(--xxt-sub-bg);\n  overflow: hidden;\n  margin-bottom: 10px;\n}\n\n#xxt-float-progress-bar {\n  height: 100%;\n  width: 100%;\n  border-radius: 999px;\n  background: var(--xxt-ok);\n  opacity: 0.35;\n  transition: width 0.25s ease, background 0.2s ease, opacity 0.2s ease;\n}\n\n#xxt-float-progress-bar.active {\n  background: var(--xxt-primary);\n  opacity: 1;\n}\n\n/* ==================== 按钮区 ==================== */\n\n#xxt-float-actions {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 9px;\n}\n\n.xxt-btn-hero {\n  width: 100%;\n  padding: 10px 12px;\n  border: none;\n  border-radius: 11px;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 13px;\n  font-weight: 600;\n  letter-spacing: 0.3px;\n  cursor: pointer;\n  transition: background 0.15s ease, opacity 0.15s ease, transform 0.1s ease;\n}\n\n.xxt-btn-hero:hover:not(:disabled) {\n  background: var(--xxt-primary-hover);\n}\n\n.xxt-btn-hero.running {\n  background: var(--xxt-danger);\n}\n\n.xxt-btn-hero.running:hover:not(:disabled) {\n  background: var(--xxt-danger-hover);\n}\n\n.xxt-btn-hero:disabled {\n  opacity: 0.6;\n  cursor: wait;\n}\n\n.xxt-tools-area {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.xxt-tools-area.xxt-collapsed {\n  display: none;\n}\n\n.xxt-tools-grid {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 6px;\n}\n\n.xxt-btn {\n  padding: 7px 8px;\n  border-radius: 9px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  text-align: center;\n  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;\n}\n\n.xxt-btn:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n  color: var(--xxt-text);\n}\n\n.xxt-btn.running {\n  background: var(--xxt-danger);\n  border-color: var(--xxt-danger);\n  color: #ffffff;\n}\n\n.xxt-btn-clear:hover:not(:disabled) {\n  border-color: var(--xxt-danger);\n  color: var(--xxt-danger);\n}\n\n.xxt-btn-reuse {\n  width: 100%;\n  background: var(--xxt-badge-bg);\n  border-color: var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n}\n\n.xxt-btn-reuse:hover:not(:disabled) {\n  opacity: 0.9;\n}\n\n.xxt-bottom-row {\n  display: flex;\n  gap: 6px;\n  align-items: stretch;\n}\n\n.xxt-answer-split {\n  flex: 1;\n  display: flex;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  overflow: hidden;\n}\n\n.xxt-split-main,\n.xxt-split-edit {\n  border: none;\n  background: transparent;\n  color: var(--xxt-sub-text);\n  font-size: 12px;\n  font-weight: 500;\n  padding: 8px 10px;\n  cursor: pointer;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n.xxt-split-main {\n  flex: 1;\n  text-align: center;\n}\n\n.xxt-split-edit {\n  border-left: 1px solid var(--xxt-border);\n  padding: 8px 11px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n}\n\n.xxt-split-main:hover,\n.xxt-split-edit:hover {\n  background: var(--xxt-sub-hover);\n  color: var(--xxt-text);\n}\n\n.xxt-btn-answer-full {\n  flex: 1;\n  padding: 8px 10px;\n  border-radius: 10px;\n  font-size: 12px;\n}\n\n.xxt-icon-toggle {\n  width: 36px;\n  border-radius: 10px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  cursor: pointer;\n  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;\n}\n\n.xxt-icon-toggle:hover {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-icon-toggle.xxt-expanded {\n  background: var(--xxt-badge-bg);\n  border-color: var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n}\n\n.xxt-icon-toggle svg {\n  transition: transform 0.18s ease;\n}\n\n.xxt-icon-toggle.xxt-expanded svg {\n  transform: rotate(180deg);\n}\n\n/* ==================== 单行可折叠日志 ==================== */\n\n#xxt-float-log-wrap {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  overflow: hidden;\n}\n\n#xxt-float-log-toggle {\n  width: 100%;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border: none;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11px;\n  cursor: pointer;\n  text-align: left;\n}\n\n#xxt-float-log-toggle:hover {\n  color: var(--xxt-text);\n}\n\n#xxt-float-log-latest {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  flex: 1;\n  min-width: 0;\n}\n\n#xxt-float-log-label {\n  flex-shrink: 0;\n  font-weight: 500;\n}\n\n#xxt-float-log {\n  display: none;\n  max-height: 170px;\n  overflow-y: auto;\n  padding: 6px 10px 8px;\n  border-top: 1px solid var(--xxt-border);\n  font-size: 11px;\n  color: var(--xxt-muted);\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n}\n\n#xxt-float-log-wrap.xxt-log-open #xxt-float-log {\n  display: block;\n}\n\n#xxt-float-log div {\n  padding: 2px 0;\n  line-height: 1.45;\n  word-break: break-all;\n}\n\n#xxt-float-log::-webkit-scrollbar,\n.xxt-ap-list::-webkit-scrollbar,\n#xxt-correction-review::-webkit-scrollbar {\n  width: 5px;\n}\n\n#xxt-float-log::-webkit-scrollbar-thumb,\n.xxt-ap-list::-webkit-scrollbar-thumb,\n#xxt-correction-review::-webkit-scrollbar-thumb {\n  background: var(--xxt-border);\n  border-radius: 999px;\n}\n\n/* ==================== 题目旁标签 ==================== */\n\n.xxt-answer-tag {\n  margin: 8px 0;\n  padding: 8px 12px;\n  background: rgba(16, 185, 129, 0.1);\n  border-left: 3px solid #10b981;\n  border-radius: 6px;\n  font-size: 13px;\n  color: #1e293b;\n  line-height: 1.6;\n}\n\n.xxt-answer-tag strong {\n  color: #059669;\n  font-size: 13.5px;\n}\n\n.xxt-debug-tag {\n  margin: 4px 0;\n  padding: 6px 10px;\n  background: rgba(37, 99, 235, 0.08);\n  border-left: 3px solid #2563eb;\n  border-radius: 6px;\n  font-size: 12px;\n  color: #1e40af;\n}\n\n.xxt-ocr-tag {\n  margin: 8px 0;\n  padding: 8px 12px;\n  background: rgba(239, 68, 68, 0.08);\n  border-left: 3px solid #ef4444;\n  border-radius: 6px;\n  font-size: 13px;\n  color: #1e293b;\n  line-height: 1.6;\n}\n\n/* ==================== 右侧「答案与纠正」侧边栏 ==================== */\n\n#xxt-answer-panel {\n  position: fixed;\n  top: 0;\n  right: -420px;\n  width: 400px;\n  height: 100vh;\n  background: var(--xxt-bg);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  border-left: 1px solid var(--xxt-border);\n  z-index: 999998;\n  color: var(--xxt-text);\n  display: flex;\n  flex-direction: column;\n  transition: right 0.25s ease;\n  box-shadow: var(--xxt-shadow);\n  font-size: 12.5px;\n}\n\n#xxt-answer-panel.open {\n  right: 0;\n}\n\n.xxt-ap-header {\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  padding: 13px 16px;\n  border-bottom: 1px solid var(--xxt-border);\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n  flex-shrink: 0;\n}\n\n.xxt-ap-header button {\n  width: 28px;\n  height: 28px;\n  border-radius: 8px;\n  background: transparent;\n  border: none;\n  color: var(--xxt-muted);\n  font-size: 18px;\n  cursor: pointer;\n}\n\n.xxt-ap-header button:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n.xxt-ap-audit-summary {\n  margin: 10px 14px 0;\n  padding: 8px 10px;\n  border-radius: 9px;\n  background: var(--xxt-badge-bg);\n  border: 1px solid var(--xxt-badge-border);\n  color: var(--xxt-badge-text);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.xxt-ap-empty {\n  text-align: center;\n  padding: 60px 16px;\n  color: var(--xxt-muted);\n  font-size: 13px;\n}\n\n.xxt-ap-list {\n  flex: 1;\n  overflow-y: auto;\n  padding: 12px 14px;\n}\n\n.xxt-ap-item {\n  padding: 10px 12px;\n  margin-bottom: 9px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  border-left: 3px solid var(--xxt-border);\n  border-radius: 10px;\n}\n\n.xxt-ap-item.has-answer {\n  border-left-color: var(--xxt-ok);\n}\n\n.xxt-ap-item.no-answer {\n  opacity: 0.78;\n}\n\n.xxt-ap-num {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  margin-bottom: 4px;\n}\n\n.xxt-ap-type {\n  color: var(--xxt-primary);\n  font-weight: 500;\n}\n\n.xxt-ap-source {\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-ap-title {\n  font-size: 12px;\n  color: var(--xxt-sub-text);\n  margin-bottom: 5px;\n  line-height: 1.45;\n}\n\n.xxt-ap-audit-msg {\n  font-size: 11px;\n  color: var(--xxt-muted);\n  margin-bottom: 4px;\n}\n\n.xxt-ap-answer b {\n  color: var(--xxt-ok);\n  font-size: 13.5px;\n}\n\n.xxt-ap-pending {\n  color: var(--xxt-muted);\n  font-style: italic;\n}\n\n#xxt-answer-panel details {\n  margin-top: 7px;\n  padding-top: 6px;\n  border-top: 1px dashed var(--xxt-border);\n  font-size: 12px;\n}\n\n#xxt-answer-panel summary {\n  cursor: pointer;\n  color: var(--xxt-muted);\n  font-weight: 500;\n}\n\n.xxt-ap-opts {\n  margin-top: 6px;\n  color: var(--xxt-sub-text);\n  line-height: 1.5;\n}\n\n#xxt-answer-panel textarea {\n  width: 100%;\n  min-height: 60px;\n  margin: 6px 0;\n  padding: 7px 9px;\n  border-radius: 8px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 12px;\n  outline: none;\n}\n\n.xxt-ap-corr-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n#xxt-answer-panel details button {\n  padding: 6px 10px;\n  border-radius: 7px;\n  border: none;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n#xxt-answer-panel details button.xxt-btn-danger-ghost {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-danger);\n  border: 1px solid var(--xxt-border);\n}\n\n.xxt-correction-hint,\n#xxt-correction-status {\n  margin: 6px 14px;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n#xxt-ap-clear-cache {\n  margin: 8px 14px 14px;\n  padding: 9px;\n  background: var(--xxt-sub-bg);\n  border: 1px solid var(--xxt-border);\n  border-radius: 10px;\n  color: var(--xxt-danger);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  flex-shrink: 0;\n  transition: background 0.15s ease;\n}\n\n#xxt-ap-clear-cache:hover {\n  background: var(--xxt-sub-hover);\n}\n\n/* ==================== 成绩详情页纠错面板（与浮窗视觉统一） ==================== */\n\n#xxt-correction-entry {\n  position: fixed;\n  right: 20px;\n  top: 26px;\n  z-index: 2147483600;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n  padding: 7px 16px 7px 10px;\n  border-radius: 999px;\n  border: 1.5px solid rgba(37, 99, 235, 0.34);\n  background: rgba(255, 255, 255, 0.94);\n  backdrop-filter: blur(14px);\n  -webkit-backdrop-filter: blur(14px);\n  color: #1d4ed8;\n  box-shadow: 0 8px 22px -8px rgba(37, 99, 235, 0.28), 0 2px 6px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.95);\n  cursor: pointer;\n  appearance: none;\n  -webkit-appearance: none;\n  outline: none;\n  text-decoration: none;\n  text-shadow: none;\n  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif !important;\n  font-size: 13px !important;\n  font-weight: 600 !important;\n  line-height: 1.2 !important;\n  letter-spacing: 0.6px;\n  -webkit-font-smoothing: antialiased;\n  text-rendering: optimizeLegibility;\n  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;\n}\n\n#xxt-correction-entry .xxt-entry-icon {\n  width: 20px;\n  height: 20px;\n  border-radius: 999px;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  background: rgba(37, 99, 235, 0.12);\n  color: #2563eb;\n  flex-shrink: 0;\n  transition: background 0.18s ease, color 0.18s ease;\n}\n\n#xxt-correction-entry .xxt-entry-label {\n  display: inline-block;\n  line-height: 1.2;\n}\n\n#xxt-correction-entry:hover {\n  border-color: rgba(37, 99, 235, 0.62);\n  background: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.36), 0 3px 8px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff;\n  transform: translateY(-1px);\n}\n\n#xxt-correction-entry:active {\n  transform: translateY(0);\n}\n\n#xxt-correction-entry[aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);\n  border-color: rgba(29, 78, 216, 0.88);\n  color: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(37, 99, 235, 0.52), 0 2px 6px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.25);\n}\n\n#xxt-correction-entry[aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.2);\n  color: #ffffff;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"] {\n  background: rgba(250, 250, 247, 0.96);\n  border-color: rgba(5, 150, 105, 0.36);\n  color: #047857;\n  box-shadow: 0 8px 20px -8px rgba(5, 150, 105, 0.24), 0 2px 6px rgba(28, 25, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"] .xxt-entry-icon {\n  background: rgba(5, 150, 105, 0.12);\n  color: #059669;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"]:hover {\n  border-color: rgba(5, 150, 105, 0.64);\n  background: #fafaf7;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"][aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #059669 0%, #047857 100%);\n  border-color: rgba(4, 120, 87, 0.88);\n  color: #ffffff;\n  box-shadow: 0 10px 24px -8px rgba(5, 150, 105, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"paper\"][aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.2);\n  color: #ffffff;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"] {\n  background: rgba(24, 24, 27, 0.94);\n  border-color: rgba(96, 165, 250, 0.44);\n  color: #f4f4f5;\n  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.08);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"] .xxt-entry-icon {\n  background: rgba(59, 130, 246, 0.22);\n  color: #60a5fa;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"]:hover {\n  border-color: rgba(96, 165, 250, 0.72);\n  background: #27272a;\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"][aria-expanded=\"true\"] {\n  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);\n  border-color: rgba(96, 165, 250, 0.65);\n  color: #ffffff;\n  box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);\n}\n\n#xxt-correction-entry[data-xxt-theme=\"dark\"][aria-expanded=\"true\"] .xxt-entry-icon {\n  background: rgba(255, 255, 255, 0.22);\n  color: #ffffff;\n}\n\n#xxt-correction-review[hidden] {\n  display: none !important;\n}\n\n#xxt-correction-review {\n  display: block;\n  --xxt-bg: #fff;\n  position: fixed;\n  right: 20px;\n  top: 74px;\n  z-index: 2147483600;\n  width: min(388px, calc(100vw - 40px));\n  max-height: min(82vh, calc(100dvh - 88px));\n  overflow: auto;\n  overscroll-behavior: contain;\n  text-align: left;\n  background: var(--xxt-bg, #fff);\n  backdrop-filter: var(--xxt-blur);\n  -webkit-backdrop-filter: var(--xxt-blur);\n  color: var(--xxt-text);\n  border: 1px solid var(--xxt-border);\n  border-radius: 16px;\n  box-shadow: var(--xxt-shadow);\n  font-size: 12.5px;\n  line-height: 1.5;\n  -webkit-font-smoothing: antialiased;\n}\n\n#xxt-correction-review[data-xxt-theme=\"paper\"] { --xxt-bg: #fafaf7; }\n#xxt-correction-review[data-xxt-theme=\"dark\"] { --xxt-bg: #18181b; }\n\n#xxt-correction-review button,\n#xxt-correction-review input,\n#xxt-correction-review select {\n  font-family: inherit;\n  box-sizing: border-box;\n}\n\n.xxt-review-intro {\n  margin: 0;\n  padding: 7px 10px;\n  border-radius: 9px;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n  font-size: 11.5px;\n  line-height: 1.5;\n}\n\n.xxt-review-header {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--xxt-bg);\n  display: flex;\n  flex-wrap: wrap;\n  white-space: nowrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 11px 14px;\n  border-bottom: 1px solid var(--xxt-border);\n}\n\n.xxt-review-title-wrap {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.xxt-review-header h3 {\n  margin: 0;\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n}\n\n.xxt-review-ver {\n  padding: 1px 6px;\n  border-radius: 6px;\n  font-size: 10.5px;\n  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-review-head-actions {\n  display: flex;\n  align-items: center;\n  gap: 4px;\n}\n\n.xxt-review-head-btn {\n  padding: 3px 7px;\n  border: none;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11.5px;\n  cursor: pointer;\n}\n\n.xxt-review-head-btn:hover {\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n}\n\n.xxt-review-body {\n  min-width: 0;\n  overflow-wrap: anywhere;\n  padding: 12px 14px 14px;\n  display: flex;\n  flex-direction: column;\n  gap: 9px;\n}\n\n.xxt-review-stats {\n  display: grid;\n  grid-template-columns: repeat(3, 1fr);\n  gap: 8px;\n}\n\n.xxt-stat-card {\n  padding: 8px 6px;\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  text-align: center;\n}\n\n.xxt-stat-card strong {\n  display: block;\n  font-size: 15px;\n  font-weight: 700;\n  color: var(--xxt-ok);\n  line-height: 1.3;\n}\n\n.xxt-stat-card.xxt-stat-warn strong {\n  color: var(--xxt-warn);\n}\n\n.xxt-stat-card:last-child strong {\n  color: var(--xxt-text);\n}\n\n.xxt-stat-card span {\n  font-size: 11px;\n  color: var(--xxt-muted);\n}\n\n.xxt-review-meta,\n.xxt-review-note,\n.xxt-review-foot {\n  margin: 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.55;\n}\n\n#xxt-review-saved {\n  white-space: pre-line;\n  padding: 6px 9px;\n  border-radius: 8px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  color: var(--xxt-sub-text);\n}\n\n.xxt-review-meta:empty,\n.xxt-review-note:empty {\n  display: none;\n}\n\n.xxt-review-sub-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 7px;\n}\n\n.xxt-review-sub-row button,\n#xxt-review-suggest,\n#xxt-review-evidence button {\n  padding: 7px 10px;\n  border-radius: 9px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease;\n}\n\n.xxt-review-sub-row button:hover:not(:disabled),\n#xxt-review-suggest:hover:not(:disabled),\n#xxt-review-evidence button:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-review-sub-row button[aria-expanded=\"true\"] {\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border-color: var(--xxt-badge-border);\n  font-weight: 600;\n}\n\n.xxt-review-primary,\n.xxt-review-primary-sm {\n  width: 100%;\n  padding: 9px 12px;\n  border: none;\n  border-radius: 10px;\n  background: var(--xxt-primary);\n  color: var(--xxt-primary-text);\n  font-size: 12.5px;\n  font-weight: 600;\n  cursor: pointer;\n  transition: background 0.15s ease, opacity 0.15s ease;\n}\n\n.xxt-review-primary:hover:not(:disabled),\n.xxt-review-primary-sm:hover:not(:disabled) {\n  background: var(--xxt-primary-hover);\n}\n\n.xxt-review-primary:disabled,\n.xxt-review-primary-sm:disabled,\n#xxt-correction-review button:disabled {\n  opacity: 0.55;\n  cursor: not-allowed;\n}\n\n.xxt-review-switch {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  font-size: 12px;\n  color: var(--xxt-sub-text);\n  cursor: pointer;\n}\n\n.xxt-review-switch input[type=\"checkbox\"] {\n  width: 15px;\n  height: 15px;\n  accent-color: var(--xxt-primary);\n  cursor: pointer;\n}\n\n#xxt-review-wrong[hidden],\n#xxt-review-saved-list[hidden] {\n  display: none !important;\n}\n\n#xxt-review-wrong,\n#xxt-review-saved-list {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  padding: 8px 10px;\n  max-height: 220px;\n  overflow-y: auto;\n}\n\n.xxt-saved-head {\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--xxt-text);\n  padding-bottom: 6px;\n  margin-bottom: 6px;\n  border-bottom: 1px solid var(--xxt-border);\n}\n\n.xxt-saved-item {\n  padding: 6px 0;\n  border-top: 1px solid var(--xxt-border);\n}\n\n.xxt-saved-item:first-of-type {\n  border-top: none;\n  padding-top: 0;\n}\n\n.xxt-saved-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.xxt-saved-top b {\n  font-size: 11.5px;\n  color: var(--xxt-text);\n  line-height: 1.4;\n  flex: 1;\n  min-width: 0;\n}\n\n.xxt-saved-badge {\n  flex-shrink: 0;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  font-weight: 500;\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-saved-badge-warn {\n  background: rgba(217, 119, 6, 0.14);\n  color: var(--xxt-warn);\n  border-color: rgba(217, 119, 6, 0.35);\n}\n\n.xxt-saved-answer {\n  margin: 3px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-ok);\n  font-weight: 600;\n}\n\n.xxt-saved-warn {\n  margin: 3px 0 0;\n  font-size: 11px;\n  color: var(--xxt-warn);\n}\n\n.xxt-saved-empty,\n.xxt-saved-more {\n  margin: 4px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n.xxt-review-item {\n  padding: 7px 0;\n  border-top: 1px solid var(--xxt-border);\n}\n\n.xxt-review-item:first-child {\n  border-top: none;\n  padding-top: 0;\n}\n\n.xxt-review-item b {\n  font-size: 12px;\n  color: var(--xxt-text);\n}\n\n.xxt-review-item p {\n  margin: 3px 0 0;\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n}\n\n.xxt-review-item p.xxt-diff-expect {\n  color: var(--xxt-ok);\n  font-weight: 600;\n}\n\n.xxt-review-item p.xxt-diff-pending {\n  color: var(--xxt-warn);\n  font-weight: 500;\n}\n\n.xxt-review-item p.xxt-diff-history {\n  color: var(--xxt-muted);\n  font-size: 11px;\n}\n\n#xxt-review-evidence {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  max-height: 168px;\n  overflow-y: auto;\n  padding-right: 2px;\n}\n\n#xxt-review-evidence:empty {\n  display: none;\n}\n\n#xxt-review-evidence > div {\n  flex-shrink: 0;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 9px;\n  border-radius: 8px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n}\n\n#xxt-review-evidence .xxt-ev-text {\n  flex: 1;\n  min-width: 0;\n  line-height: 1.45;\n}\n\n#xxt-review-evidence button {\n  padding: 3px 8px;\n  font-size: 11px;\n  flex-shrink: 0;\n}\n\n#xxt-review-manual {\n  border-radius: 10px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  padding: 8px 10px;\n}\n\n#xxt-review-manual summary {\n  cursor: pointer;\n  font-weight: 600;\n  color: var(--xxt-sub-text);\n}\n\n#xxt-review-manual-slot[hidden] {\n  display: none !important;\n}\n\n.xxt-review-manual-body {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.xxt-manual-toolbar {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.xxt-manual-tabs {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 4px;\n  padding: 3px;\n  border-radius: 9px;\n  background: var(--xxt-sub-bg);\n  border: 1px solid var(--xxt-border);\n}\n\n.xxt-manual-tab {\n  padding: 5px 8px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--xxt-muted);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background 0.15s ease, color 0.15s ease;\n}\n\n.xxt-manual-tab[aria-selected=\"true\"] {\n  background: var(--xxt-bg);\n  color: var(--xxt-text);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);\n}\n\n#xxt-review-question {\n  width: 100%;\n  padding: 6px 9px;\n  border-radius: 8px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 11.5px;\n  outline: none;\n}\n\n#xxt-review-question option {\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n}\n\n#xxt-review-manual-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  max-height: 310px;\n  overflow-y: auto;\n  padding-right: 2px;\n}\n\n.xxt-manual-card {\n  flex-shrink: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 8px 9px;\n  border-radius: 9px;\n  background: var(--xxt-bg);\n  border: 1px solid var(--xxt-border);\n  transition: border-color 0.15s ease;\n}\n\n.xxt-manual-card-active {\n  border-color: var(--xxt-badge-border);\n  box-shadow: 0 0 0 1px var(--xxt-badge-border);\n}\n\n.xxt-manual-card-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px;\n}\n\n.xxt-manual-card-head b {\n  font-size: 12px;\n  color: var(--xxt-text);\n}\n\n.xxt-manual-badge {\n  flex-shrink: 0;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 10.5px;\n  font-weight: 500;\n}\n\n.xxt-manual-badge-ok {\n  background: var(--xxt-badge-bg);\n  color: var(--xxt-badge-text);\n  border: 1px solid var(--xxt-badge-border);\n}\n\n.xxt-manual-badge-warn {\n  background: rgba(217, 119, 6, 0.14);\n  color: var(--xxt-warn);\n  border: 1px solid rgba(217, 119, 6, 0.35);\n}\n\n.xxt-manual-qtext,\n#xxt-review-question-text {\n  margin: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  background: var(--xxt-surface);\n  border: 1px solid var(--xxt-border);\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  font-size: 11.5px;\n  color: var(--xxt-sub-text);\n  max-height: 110px;\n  overflow-y: auto;\n  line-height: 1.45;\n}\n\n.xxt-manual-qtext:empty,\n#xxt-review-question-text:empty {\n  display: none;\n}\n\n.xxt-manual-proof {\n  margin: 0;\n  font-size: 11px;\n  color: var(--xxt-warn);\n  line-height: 1.4;\n}\n\n.xxt-manual-card-row {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n}\n\n#xxt-review-answer,\n.xxt-manual-inline-input {\n  flex: 1;\n  min-width: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-input-border);\n  background: var(--xxt-input-bg);\n  color: var(--xxt-text);\n  font-size: 11.5px;\n  outline: none;\n}\n\n#xxt-review-answer:focus,\n.xxt-manual-inline-input:focus {\n  border-color: var(--xxt-primary);\n}\n\n#xxt-review-suggest,\n.xxt-manual-inline-suggest {\n  flex-shrink: 0;\n  padding: 6px 8px;\n  border-radius: 7px;\n  border: 1px solid var(--xxt-border);\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-sub-text);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n}\n\n#xxt-review-suggest:hover:not(:disabled),\n.xxt-manual-inline-suggest:hover:not(:disabled) {\n  background: var(--xxt-sub-hover);\n}\n\n.xxt-manual-card-row .xxt-review-primary-sm,\n.xxt-manual-inline-save {\n  width: auto;\n  flex-shrink: 0;\n  padding: 6px 11px;\n  border-radius: 7px;\n  font-size: 11.5px;\n}\n\n.xxt-manual-empty {\n  margin: 2px 0;\n  font-size: 11.5px;\n  color: var(--xxt-muted);\n  line-height: 1.5;\n}\n\n#xxt-review-status {\n  font-size: 11.5px;\n  color: var(--xxt-primary);\n  min-height: 0;\n}\n\n#xxt-review-status:empty {\n  display: none;\n}\n\n#xxt-float.xxt-touch-float {\n  box-sizing: border-box;\n  display: flex;\n  flex-direction: column;\n  width: var(--xxt-float-user-width, 288px);\n  height: var(--xxt-float-user-height, auto);\n  max-width: var(--xxt-float-max-width, calc(100vw - 20px));\n  max-height: var(--xxt-float-max-height, calc(100dvh - 20px));\n  transition: background 0.2s ease, border-color 0.2s ease;\n}\n\n#xxt-float.xxt-touch-float.xxt-minimized {\n  width: max-content;\n  height: auto;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-header {\n  flex: 0 0 auto;\n  gap: 5px;\n  padding: 4px 8px;\n  touch-action: none;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-body {\n  min-height: 0;\n  overflow: auto;\n  overscroll-behavior: contain;\n}\n\n#xxt-float.xxt-touch-float .xxt-header-left {\n  flex: 1 1 auto;\n  overflow: hidden;\n}\n\n#xxt-float.xxt-touch-float .xxt-header-right {\n  flex: 0 0 auto;\n  gap: 4px;\n}\n\n#xxt-float.xxt-touch-float #xxt-float-title {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n#xxt-float .xxt-float-resize {\n  flex: 0 0 36px;\n  height: 36px;\n  padding: 0;\n  border: 1px solid var(--xxt-border);\n  border-radius: 8px;\n  background: var(--xxt-sub-bg);\n  color: var(--xxt-text);\n  font: inherit;\n  font-size: 19px;\n  cursor: nwse-resize;\n  touch-action: none;\n}\n\n#xxt-float.xxt-minimized .xxt-float-resize {\n  display: none;\n}\n\n@media (max-width: 640px), (pointer: coarse) {\n  #xxt-float.xxt-touch-float #xxt-float-header button {\n    min-height: 36px;\n  }\n\n  #xxt-float .xxt-btn-hero,\n  #xxt-float .xxt-btn,\n  #xxt-float .xxt-split-main,\n  #xxt-float .xxt-split-edit,\n  #xxt-float .xxt-icon-toggle,\n  #xxt-correction-review .xxt-review-primary,\n  #xxt-correction-review .xxt-review-sub-row button {\n    min-height: 38px;\n  }\n\n  #xxt-answer-panel {\n    box-sizing: border-box;\n    width: min(400px, 100vw);\n    height: 100dvh;\n    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);\n    z-index: 2147483599;\n  }\n\n  #xxt-answer-panel .xxt-ap-list {\n    min-height: 0;\n    overscroll-behavior: contain;\n  }\n\n  #xxt-correction-entry {\n    right: max(10px, env(safe-area-inset-right));\n    top: max(10px, env(safe-area-inset-top));\n    min-height: 38px;\n  }\n\n  #xxt-correction-review {\n    --xxt-review-top: calc(max(10px, env(safe-area-inset-top)) + 46px);\n    box-sizing: border-box;\n    right: max(10px, env(safe-area-inset-right));\n    top: var(--xxt-review-top);\n    width: min(372px, calc(100vw - max(10px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right))));\n    max-height: calc(100dvh - var(--xxt-review-top) - max(10px, env(safe-area-inset-bottom)));\n    overscroll-behavior: contain;\n  }\n\n  #xxt-correction-review .xxt-review-header {\n    position: sticky;\n    top: 0;\n    z-index: 1;\n    background: var(--xxt-bg);\n  }\n\n  #xxt-correction-review .xxt-review-sub-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  #xxt-correction-review .xxt-manual-card-row {\n    flex-wrap: wrap;\n  }\n\n  #xxt-correction-review .xxt-manual-inline-input {\n    flex-basis: 8em;\n  }\n}\n");
+  if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/dowork*","https://mooc1.chaoxing.com/mycourse/studentstudy*","https://mooc1-1.chaoxing.com/mycourse/studentstudy*","https://mooc1-2.chaoxing.com/mycourse/studentstudy*","https://mooc1.chaoxing.com/work/dojoing*","https://mooc1-1.chaoxing.com/work/dojoing*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/doHomeWork*","https://mooc1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-1.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1-2.chaoxing.com/mooc-ans/work/doHomeWorkNew*","https://mooc1.chaoxing.com/ananas/modules/work/*"].some(matchesRoute)) {
     /*!
  * html2canvas 1.4.1 <https://html2canvas.hertzen.com>
  * Copyright (c) 2022 Niklas von Hertzen <https://hertzen.com>
@@ -2038,6 +2075,34 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   'use strict';
   window.__xxtCreatePageAdapter=helpers=>{
     let epoch=0;
+    function visible(node) {
+      for(let n=node;n;n=n.parentElement){
+        if(n.hidden || n.getAttribute('aria-hidden')==='true')return false;
+        const style=getComputedStyle(n);
+        if(style.display==='none' || style.visibility==='hidden' ||
+           style.visibility==='collapse' || style.opacity==='0' || style.contentVisibility==='hidden')return false;
+      }
+      return true;
+    }
+    function grade(element) {
+      if(location.pathname!=='/mooc-ans/mooc2/work/dowork' || !element) return '';
+      const right=[...element.querySelectorAll('.mark_answer .marking_dui')].some(visible);
+      const wrong=[...element.querySelectorAll('.mark_answer .marking_cuo')].some(visible);
+      if(right && wrong) return 'ambiguous';
+      return right?'right':wrong?'wrong':'';
+    }
+    function publishedChoice(element) {
+      if(grade(element)!=='wrong')return '';
+      const labels=[...element.querySelectorAll('.mark_answer .mark_key i')].filter(n=>
+        /^(?:正确答案|参考答案|correct answer|reference answer)\s*[:：]?$/i.test(n.textContent.trim()) && visible(n));
+      if(labels.length!==1)return '';
+      const label=labels[0], field=label.parentElement;
+      if(field.querySelector('img,math,svg,canvas') || field.querySelectorAll('i').length!==1)return '';
+      const key=[...field.childNodes].filter(n=>n!==label && (n.nodeType===3 || (n.nodeType===1 && visible(n))))
+        .map(n=>n.nodeType===3?n.textContent:(n.innerText??n.textContent)).join('').normalize('NFKC')
+        .replace(/[,、;；\s]/g,'').toUpperCase();
+      return /^[A-Z]+$/.test(key) && new Set(key).size===key.length ? key : '';
+    }
     function context(element){
       if(location.pathname!=='/mooc-ans/mooc2/work/dowork'||!element?.querySelector('.edui-editor iframe'))return null;
       const qid=element.id?.match(/^question(\d+)$/)?.[1],card=qid&&document.getElementById('answerSheet'+qid);
@@ -2089,7 +2154,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         if(ok&&card&&!card.classList.contains('active')){helpers.log('选项已变化，但右侧答题状态未确认，不计为填答成功。');return false;}return ok;
       }catch(error){helpers.log(error.message);return false;}
     }
-    return {kind: 'homework',synchronizeExisting,autoFillAnswer,answerState:element=>protectedQuestions.get(element)||null,reset:()=>{epoch++;},onStop:()=>{epoch++;}};
+    return {kind: 'homework',grade,publishedChoice,synchronizeExisting,autoFillAnswer,answerState:element=>protectedQuestions.get(element)||null,reset:()=>{epoch++;},onStop:()=>{epoch++;}};
   };
 })();
 
@@ -2098,7 +2163,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 (function () {
   'use strict';
 
-  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.32') + '-local';
+  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.39') + '-local';
 
   // 四套界面主题：auto（跟随系统）/ light（浅色毛玻璃）/ paper（暖纸护眼）/ dark（石墨暗夜）
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -2163,6 +2228,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   let activeFlow = false;
   let wasStopped = false;
   let lastFlowError = '';
+  let flowStats = null;
   const pendingFlowWaits = new Set();
   let requestSequence = 0;
   let pageAdapter = null;
@@ -2175,11 +2241,19 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   // Keep legacy answers untouched; their letter mapping cannot be verified.
   const CACHE_KEY = 'xxt_answer_cache_v2';
 
-  function loadCache() {
+  // Compare the raw value on each read so another tab's changes are visible.
+  let lastCacheText, lastCache;
+  function readCache() {
     try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      const raw=localStorage.getItem(CACHE_KEY) || '{}';
+      if (raw!==lastCacheText) {
+        lastCache=JSON.parse(raw) || {};
+        lastCacheText=raw;
+      }
+      return lastCache;
     } catch { return {}; }
   }
+  function loadCache() { return {...readCache()}; }
 
   // 启动时清理格式不合法的旧缓存（单选题缓存了长文本等）
   function cleanupBadCache() {
@@ -2214,7 +2288,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   }
 
   function saveCache(cache) {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    const raw=JSON.stringify(cache);
+    localStorage.setItem(CACHE_KEY, raw);
+    lastCacheText=raw;
+    lastCache=cache;
   }
 
   const corrections = globalThis.XxtAnswerCorrections;
@@ -2224,17 +2301,21 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     return corrections?.resolve(correctionRecords,question,correctionScope) || null;
   }
   function synchronizeCorrectionCache() {
-    if(!corrections || !correctionScope) return;
-    const result=corrections.reconcileCache(loadCache(),correctionRecords,correctionScope,activeCacheNamespace);
+    if(!corrections || !correctionScope || !correctionRecords.length) return;
+    const result=corrections.reconcileCache(readCache(),correctionRecords,correctionScope,activeCacheNamespace);
     if(result.changed) saveCache(result.cache);
   }
   function clearRelatedCache(question) {
+    clearCorrectionKeys(new Set([corrections.key(question,correctionScope)]));
+  }
+  function clearCorrectionKeys(keys) {
+    if (!keys.size) return;
     const cache=loadCache();
     for(const key of Object.keys(cache)) {
       try {
         const [type,title,options,blankCount,namespace='',imageKey='']=JSON.parse(key);
         const sameScope=corrections.matchesCacheScope(namespace,correctionScope);
-        if(sameScope && corrections.key({type,title,options,blankCount,imageKey},correctionScope)===corrections.key(question,correctionScope)) delete cache[key];
+        if(sameScope && keys.has(corrections.key({type,title,options,blankCount,imageKey},correctionScope))) delete cache[key];
       } catch { /* unrelated legacy cache */ }
     }
     saveCache(cache);
@@ -2243,13 +2324,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     if(area==='local' && corrections && changes[corrections.STORAGE_KEY]) {
       const next=corrections.withApiScope(changes[corrections.STORAGE_KEY].newValue || [],correctionScope).filter(r=>r && r.scope===correctionScope);
       const remainingKeys = new Set(next.map(corrections.recordKey));
-      for(const record of correctionRecords) if(!remainingKeys.has(corrections.recordKey(record))) clearRelatedCache(corrections.questionOf(record));
-      correctionRecords=next;
+      const removed=new Set(correctionRecords.map(corrections.recordKey).filter(k=>!remainingKeys.has(k)));
+      clearCorrectionKeys(removed);
+      correctionRecords=corrections.indexed(next);
       synchronizeCorrectionCache();
     }
   });
   function selectCacheNamespace(settings) {
-    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=settings.correctionRecords || []; }
+    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=corrections.indexed(settings.correctionRecords); }
     activeCacheNamespace = globalThis.XxtApiProviders ? globalThis.XxtApiProviders.cacheNamespace(settings) : (settings.provider === 'chatgpt'
       ? `chatgpt:${settings.chatgptAccountId || ''}:${settings.chatgptModel || ''}` : '');
     synchronizeCorrectionCache();
@@ -2289,7 +2371,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     const fixed = corrections?.lookup(correctionRecords, question, correctionScope);
     if (fixed?.error) return null;
     if (fixed) return fixed;
-    const answer = (cache || loadCache())[questionCacheKey(question)];
+    const answer = (cache || readCache())[questionCacheKey(question)];
     return isUsableAnswer(question, answer) ? {answer} : null;
   }
 
@@ -2302,14 +2384,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     log(`[第${index}题] ✅ 答案: ${hit.answer} [${source}]`);
   }
 
-  function setCacheAnswer(question, answer) {
+  function setCacheAnswer(question, answer, batchCache) {
     const correction=corrections?.lookup(correctionRecords,question,correctionScope);
     if(correction?.error) return;
     answer=correction?.answer || answer;
     if (!isUsableAnswer(question, answer)) return;
-    const cache = loadCache();
+    const cache = batchCache || loadCache();
     cache[questionCacheKey(question)] = answer;
-    saveCache(cache);
+    if (!batchCache) saveCache(cache);
   }
 
   // ==================== 通信工具 ====================
@@ -2358,12 +2440,18 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         } catch(error) { reject(error); }
       });
     });
-    return flowWait(promise, requestId ? () => {
+    const result = flowWait(promise, requestId ? () => {
       try {
         chrome.runtime.sendMessage({action: 'cancelSolve', requestId}, () => { void chrome.runtime.lastError; });
       } catch { /* 页面重载后后台通道可能已关闭。 */ }
     } : null, /^(solve|solveBatch)$/.test(action) ? 360000 : action === 'prepareImages' ? 120000 : 15000,
     action === 'getSettings' ? '读取设置超时，请重新加载扩展后重试。' : '后台请求超时，本轮已结束，可重新开始。');
+    const stats=flowStats;
+    if (!stats || !requestId) return result;
+    const start=performance.now();
+    const kind=action==='prepareImages'?'images':'requests';
+    if (kind==='requests') stats.calls++;
+    return result.finally(()=>{stats[kind]+=performance.now()-start;});
   }
 
   // 仅对暂时性故障重试；额度、登录和权限错误需要用户处理。
@@ -2414,10 +2502,23 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       const existing = getAnswerState(q.element, q.type);
       if (existing.protected) {
         remaining.push(q.index);
+        if (fill) questionResults.set(q.index,{status:'fail',answer:null});
         log(`[第${q.index}题] ${existing.reason}`);
         continue;
       }
-      if (existing.answered) continue;
+      if (existing.answered) {
+        if (fill && item.fillAttempted && pageAdapter?.kind==='homework' && /单选|多选/.test(q.type)) {
+          const id=q.element.id.match(/^question(\d+)$/)?.[1];
+          const card=id && document.getElementById('answerSheet'+id);
+          const letters=String(item.answer||'').toUpperCase().replace(/[,，、\s]/g,'');
+          if (!matchesChoice(choiceControls(q),[...letters]) || (card && !card.classList.contains('active'))) {
+            remaining.push(q.index);
+            questionResults.set(q.index,{status:'fail',answer:item.answer});
+            log('[第'+q.index+'题] 选中项或答题卡与预期不符，需人工核对。');
+          }
+        }
+        continue;
+      }
       if(hasImageQuestion(q.element)&&!q.imageKey){remaining.push(q.index);questionResults.set(q.index,{status:'fail',answer:null});log(`[第${q.index}题] 原图未就绪，保留为待处理；不会用文字 OCR 猜测公式。`);continue;}
       if (!fill && questionResults.get(q.index)?.status === 'success') continue;
       if (!isSearching) break;
@@ -2446,7 +2547,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         await abortableDelay(Math.max(1000, delay));
         if (!isSearching) break;
         // 等待期间用户可能已自行作答。
-        if (getAnswerState(q.element, q.type).answered) continue;
+        if (shouldSkipQuestion(q.element, q.type)) continue;
         log(`[第${q.index}题] 🔄 补查答案（仅一轮）`);
         const result = await solveWithRetry(q, q.index, 0);
         if (!isSearching || result.cancelled) break;
@@ -2461,7 +2562,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       }
       if (!isSearching) break;
       if (!answer) { remaining.push(q.index); continue; }
-      if (getAnswerState(q.element, q.type).answered) continue;
+      if (shouldSkipQuestion(q.element, q.type)) continue;
       if (fill && !await autoFillAnswer(q, answer)) {
         remaining.push(q.index);
         questionResults.set(q.index, {status: 'fail', answer});
@@ -2850,7 +2951,12 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   }
 
   function isAlreadyAnswered(el, type = '') {
-    return getAnswerState(el, type).answered;
+    return getAnswerState(el,type).answered;
+  }
+
+  function shouldSkipQuestion(el, type = '') {
+    const state=getAnswerState(el,type);
+    return state.answered || state.protected;
   }
 
 
@@ -2937,7 +3043,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
           const answer=panel.querySelector(`[data-correction-input="${index}"]`).value;
           const result=await sendToBackground(remove?'removeCorrection':'saveCorrection',{expectedScope:correctionScope,question:{title:q.title,type:q.type,options:q.options,blankCount:q.blankCount || 0,imageKey:q.imageKey || ''},answer});
           if(result?.error) throw Error(result.error);
-          clearRelatedCache(q);correctionRecords=result.records || [];
+          clearRelatedCache(q);correctionRecords=corrections.indexed(result.records);
           synchronizeCorrectionCache();
           q.element.querySelector('.xxt-answer-tag')?.remove();
           const fixed=getCorrection(q);if(fixed) renderAnswerTag(q,fixed);
@@ -3046,7 +3152,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         const q = questions[i];
 
         // 跳过已答过的题目
-        if (getAnswerState(q.element, q.type).answered) {
+        if (shouldSkipQuestion(q.element, q.type)) {
           log(`[第${currentIndex}题] 已答过（${q.answerState?.reason || "已有答案"}），跳过`);
           continue;
         }
@@ -3158,6 +3264,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   }
 
   async function autoFillAnswer(question, answer) {
+    const stats=flowStats;
+    if (!stats) return performFill(question,answer);
+    const start=performance.now();
+    try { return await performFill(question,answer); }
+    finally { stats.fill+=performance.now()-start; }
+  }
+
+  async function performFill(question, answer) {
     if (activeFlow && !isSearching) return false;
     try{verifyImageQuestion(question);}catch(error){log(error.message);return false;}
     const preview = isExamPreviewPage();
@@ -3229,9 +3343,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   }
 
   function optionIsSelected(optEl) {
-    return !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
-      || optEl.matches('.cur, .checked, .selected, [aria-checked="true"]')
-      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx, [aria-checked="true"]');
+    const marked = !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
+      || optEl.matches('.cur, .checked, .selected')
+      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx');
+    // On homework a stale accessibility flag can survive clearing the visible circle.
+    if (pageAdapter?.kind==='homework' && optEl.matches('.answerBg') &&
+        optEl.querySelector('span[class*="num_option"]')) return marked;
+    return marked || optEl.matches('[aria-checked="true"]') || !!optEl.querySelector('[aria-checked="true"]');
   }
 
   // A letter click already bubbles to its container. Clicking both can cancel the selection.
@@ -3263,11 +3381,25 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     return optionEls.map((element, index) => ({letter:getOptionLetter(element, index), element}));
   }
 
+  function matchesChoice(options, letters) {
+    return options.length>0 && letters.length>0 && letters.every(l=>options.some(o=>o.letter===l))
+      && options.every(o=>optionIsSelected(o.element)===letters.includes(o.letter));
+  }
+
   async function fillChoice(question, answer) {
     const letters = [...new Set(answer.replace(/[,，、\s]/g, '').toUpperCase()
       .split('').filter(c => /[A-Z]/.test(c)))];
     log(`[填答] 需要选择: ${letters.join(',')}`);
     const options = choiceControls(question);
+    if (question.redo && /多选/.test(question.type)) {
+      for (const opt of options) {
+        if (!isSearching) return false;
+        if (letters.includes(opt.letter) || !optionIsSelected(opt.element)) continue;
+        (opt.element.querySelector('span[class*="num_option"]') || opt.element).click();
+        if (optionIsSelected(opt.element)) await abortableDelay(100);
+        if (optionIsSelected(opt.element)) return false;
+      }
+    }
     let filled = 0;
     for (const letter of letters) {
       if (activeFlow && !isSearching) break;
@@ -3276,7 +3408,8 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (option && await clickOption(option.element)) filled++;
     }
     if (!filled && !pageAdapter?.isBlocked?.()) log('[填答] 未检测到选项实际选中，请核对页面控件');
-    return letters.length > 0 && filled === letters.length;
+    return letters.length > 0 && filled === letters.length &&
+      (pageAdapter?.kind!=='homework' || matchesChoice(choiceControls(question),letters));
   }
 
   // 判断题：匹配对/错选项
@@ -3452,37 +3585,50 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   function clearAllAnswers() {
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return 0; }
     let cleared = 0;
+    const roots=[...document.querySelectorAll('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]')];
+    const editable=selector=>[...document.querySelectorAll(selector)].filter(n=>{
+      if (n.closest('#xxt-answer-panel,#xxt-float,#xxt-correction-review,.mark_answer')) return false;
+      return !roots.length || n.closest('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]');
+    });
+    for (const root of roots) {
+      root.querySelectorAll('.xxt-answer-tag').forEach(tag=>tag.remove());
+      if (!root.querySelector('.answerBg,ul.Zy_ulTop')) continue;
+      root.querySelectorAll('.answerBg[aria-checked="true"],.answerBg [aria-checked="true"],ul.Zy_ulTop [aria-checked="true"]')
+        .forEach(n=>n.setAttribute('aria-checked','false'));
+      const id=root.id.match(/^question(\d+)$/)?.[1];
+      if (id && pageAdapter?.kind==='homework') document.getElementById('answerSheet'+id)?.classList.remove('active');
+    }
 
     // 取消 radio/checkbox 选中
-    document.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
+    editable('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
       input.checked = false;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       cleared++;
     });
 
     // 移除选项高亮样式 + 单/多选 check_answer / check_answer_dx
-    document.querySelectorAll('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
+    editable('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
       el.classList.remove('cur', 'checked', 'selected');
       cleared++;
     });
-    document.querySelectorAll('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
+    editable('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
       el.classList.remove('check_answer', 'check_answer_dx');
       cleared++;
     });
 
     // 清除文本输入与富文本编辑区
-    document.querySelectorAll('input[type="text"]').forEach(input => {
+    editable('input[type="text"]').forEach(input => {
       if (input.value) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('textarea').forEach(ta => {
+    editable('textarea').forEach(ta => {
       if (ta.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (ta.value) { ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+    editable('[contenteditable="true"]').forEach(el => {
       if (el.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (el.textContent.trim() || el.querySelector('img, svg, math')) { el.textContent = ''; cleared++; }
     });
-    document.querySelectorAll('iframe').forEach(frame => {
+    editable('iframe').forEach(frame => {
       try {
         const doc = frame.contentDocument;
         if (!doc?.body) return;
@@ -3499,7 +3645,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     });
 
     // 仅清除真正的隐藏答案字段，保留 answerId/answerCount/answertype 等元数据
-    document.querySelectorAll('input[type="hidden"][name]').forEach(input => {
+    editable('input[type="hidden"][name]').forEach(input => {
       const name = input.name || '';
       if (!/^answers?(?:\d+(?:_\d+)*|_\d+(?:_\d+)*|\[\d+\])?$/i.test(name)) return;
       if (input.value) { input.value = ''; cleared++; }
@@ -3513,7 +3659,12 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     if (isSearching || activeFlow || correctionBusy) { log('当前任务尚未结束，请先停止再清空；已有答案已保留。'); return; }
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return; }
     const cleared = clearAllAnswers();
-    log(`已清空 ${cleared} 处作答内容（如需重新填入可点「填答」）`);
+    questionResults.clear();
+    currentIndex=totalCount=0;
+    lastFlowError='';
+    wasStopped=false;
+    updateFloatBtn();
+    log(`已清空 ${cleared} 处作答内容，如需重新填入可点「一键答题」。`);
   }
 
   // 一键填答所有已有答案的题目
@@ -3583,7 +3734,8 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         }
       }
 
-      await new Promise(r => setTimeout(r, settings.fastMode === false ? 200 : 0));
+      if (settings.fastMode === false) await abortableDelay(200);
+      else if ((filled+failed)%10===0) await abortableDelay(0);
     }
 
     log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`);
@@ -3675,8 +3827,99 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
   // ==================== 一键流程：OCR → 搜题 → 填答 ====================
 
+  function redoItems() {
+    if (!pageAdapter?.grade) return [];
+    return [...document.querySelectorAll('.questionLi')].map((element,i)=>({
+      element,index:i+1,grade:pageAdapter.grade(element),
+      type:normalizeQuestionType(element.querySelector('.mark_name .colorShallow')?.textContent || '')
+    }));
+  }
+
+  function validRedoChoice(question,answer) {
+    if (!answer || !/^[A-Z]+$/.test(answer) || new Set(answer).size!==answer.length ||
+        (/单选/.test(question.type) && answer.length!==1)) return false;
+    const labels=choiceControls(question).map(o=>o.letter);
+    return labels.length>=2 && new Set(labels).size===labels.length && [...answer].every(l=>labels.includes(l));
+  }
+
+  async function redoWrong(items) {
+    const wrong=items.filter(q=>q.grade==='wrong');
+    totalCount=wrong.length;
+    currentIndex=0;
+    questionResults.clear();
+    const verified=[], pending=new Set();
+    log('重做错题：共 '+totalCount+' 道，保留其余 '+(items.length-totalCount)+' 道。不会提交作业。');
+    let settings;
+    for (const item of wrong) {
+      if (!isSearching) return;
+      const {element,index,type}=item;
+      currentIndex++;
+      updateFloatBtn();
+      try {
+        if (!element.isConnected || pageAdapter.grade(element)!=='wrong' || !/单选|多选/.test(type)) throw Error('题型或批阅标记需人工核对');
+        let answer=pageAdapter.publishedChoice(element);
+        if (!answer) {
+          if (!settings) {
+            settings=await sendToBackground('getSettings');
+            selectCacheNamespace(settings);
+          }
+          if (!isSearching) return;
+          if (hasImageQuestion(element)) throw Error('图片题缺少明确公布答案');
+          const parsed=await extractOneQuestion(element,index-1);
+          answer=getCorrection(parsed)?.answer;
+        }
+        if (!isSearching) return;
+        if (!validRedoChoice(item,answer)) throw Error('未找到能对应本题选项的公布或纠正答案');
+        const q={...item,redo:true};
+        const filled=await autoFillAnswer(q,answer);
+        if (!isSearching) return;
+        if (!filled) throw Error('网页未确认选中，请检查是否允许重做');
+        verified.push({q,answer});
+      } catch (error) {
+        pending.add(index);
+        questionResults.set(index,{status:'fail',answer:null});
+        log('[第'+index+'题] '+error.message);
+      }
+      if (currentIndex%10===0) await abortableDelay(16);
+    }
+    if (!isSearching) return;
+    await abortableDelay(150);
+    if (!isSearching) return;
+    for (const {q,answer} of verified) {
+      const id=q.element.id.match(/^question(\d+)$/)?.[1];
+      const card=id && document.getElementById('answerSheet'+id);
+      const ok=q.element.isConnected && matchesChoice(choiceControls(q),[...answer]) &&
+        (!card || card.classList.contains('active'));
+      if (!ok) pending.add(q.index);
+      questionResults.set(q.index,{status:ok?'success':'fail',answer});
+    }
+    if (pending.size) {
+      lastFlowError=pending.size+' 道错题未确认';
+      log('请核对第 '+[...pending].sort((a,b)=>a-b).join('、')+' 题。');
+    }
+    log('重做错题：已核对选中 '+(totalCount-pending.size)+'/'+totalCount+'，待核对 '+pending.size+'。未提交。');
+  }
+
+  // 批阅结果只用于主动重做。普通答题按实际作答状态判断，不读取批阅标记。
+  async function redoWrongFlow() {
+    if (!pageAdapter?.grade || isSearching || activeFlow || correctionBusy) return;
+    activeFlow = isSearching = true;
+    wasStopped = false;
+    lastFlowError = '';
+    try {
+      pageAdapter.reset?.();
+      await redoWrong(redoItems());
+    } catch (err) {
+      if (!wasStopped) { lastFlowError = err.message; log('重做中断：' + err.message); }
+    } finally {
+      activeFlow = isSearching = false;
+      updateFloatBtn();
+    }
+  }
+
   async function oneClickFlow() {
     if (isSearching || activeFlow || correctionBusy) return;
+    flowStats={start:performance.now(),requests:0,images:0,fill:0,calls:0};
     activeFlow = true;
     isSearching = true;
     wasStopped = false;
@@ -3726,7 +3969,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     let searchSuccess = 0, filled = 0, failed = 0;
 
     async function fillRecognized(item, i) {
-      if (!isSearching || !item.answer || getAnswerState(item.el, item.questionType).answered) return;
+      if (!isSearching || !item.answer || shouldSkipQuestion(item.el, item.questionType)) return;
       const fillStart = Date.now();
       const question={index:i+1,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
         blankCount:item.blankCount || 0,element:item.el,imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
@@ -3735,15 +3978,20 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         item.answer=null;item.retryAllowed=false;log(`[第${i+1}题] ${correction.error}`);return;
       }
       if (correction?.answer) item.answer=correction.answer;
+      item.fillAttempted=true;
       const ok = await autoFillAnswer(question, item.answer);
       if (!isSearching) return;
-      if (ok) { filled++; log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`); }
+      if (ok) {
+        filled++;
+        if (flowStats?.previewBatch) { flowStats.confirmed++; updateFloatBtn(); }
+        log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`);
+      }
       else { failed++; log(`[第${i + 1}题] ❌ 填答失败，结束时补查`); }
     }
 
     async function processRecognized(item, i) {
       if (!isSearching) return;
-        if (getAnswerState(item.el, item.questionType).answered) {
+        if (shouldSkipQuestion(item.el, item.questionType)) {
           log(`[第${i + 1}题] 已答过（${item.answerState?.reason || "已有答案"}），跳过`);
           return;
         }
@@ -3805,20 +4053,44 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
     async function processPageBatch(items) {
       const candidates = [];
+      // In preview, overlap one model request with the previous group's
+      // serial save queue. No two requests or two saves run in parallel.
+      const pipeline=isExamPreviewPage() && items.every(item=>item.answerState?.answered ||
+        item.answerState?.protected || (!item.imageKey && /单选|多选|判断/.test(item.questionType)));
+      if (isExamPreviewPage()) {
+        flowStats.previewBatch=true;
+        flowStats.confirmed=items.filter(item=>item.answerState?.answered && !item.answerState.protected).length;
+        updateFloatBtn();
+      }
+      let pendingFills=[];
+      async function drainFills() {
+        const group=pendingFills;
+        pendingFills=[];
+        for (const {item,i,answer} of group) {
+          if (!isSearching) return;
+          if (shouldSkipQuestion(item.el,item.questionType)) continue;
+          item.answer=answer;
+          questionResults.set(i+1,{status:'success',answer});
+          renderAnswerTag({element:item.el},{answer});
+          searchSuccess++;
+          await fillRecognized(item,i);
+        }
+      }
+      let cache;
       for (const [i,item] of items.entries()) {
         if (!isSearching) return;
-        if (getAnswerState(item.el,item.questionType).answered) continue;
+        if (shouldSkipQuestion(item.el,item.questionType)) continue;
         const q = {id:String(i + 1),title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
         if (!q.title || !/^(单选题|多选题|判断题|填空题|简答题|论述题|问答题)$/.test(q.type) || (/单选|多选|判断/.test(q.type) && q.options.length < 2)) continue;
-        const hit = getCacheResult(q);
+        const hit = getCacheResult(q,cache ??= readCache());
         if (hit) {
           const cached = hit.answer;
           logCacheHit(i + 1, hit);
-          item.answer = cached;
-          questionResults.set(i + 1,{status:'success',answer:cached});
-          renderAnswerTag({element:item.el},{answer:cached});
-          searchSuccess++;
-          await fillRecognized(item,i);
+          pendingFills.push({item,i,answer:cached});
+          if (!pipeline) {
+            await drainFills();
+            cache=undefined;
+          }
         } else if (localOnly) {
           item.retryAllowed=false;
           log(`[第${i+1}题] 本机没有可填答案。`);
@@ -3839,26 +4111,37 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (chunk.length) chunks.push(chunk);
       for (const [batchIndex,group] of chunks.entries()) {
         if (!isSearching) return;
-        const active = group.filter(c=>!getAnswerState(c.item.el,c.item.questionType).answered);
+        const active = group.filter(c=>!shouldSkipQuestion(c.item.el,c.item.questionType));
         if (!active.length) continue;
         if (active.length === 1 || JSON.stringify(active.map(c=>({title:c.q.title,options:c.q.options,type:c.q.type}))).length > 28000) {
+          await drainFills();
           for (const c of active) { if (!isSearching) return; await processRecognized(c.item,c.i); }
           continue;
         }
         for(const c of active)verifyImageQuestion(c.q);
         log(`📨 第 ${batchIndex + 1}/${chunks.length} 批：合并 ${active.length} 道题，等待模型完整回答...`);
         const started = Date.now();
-        let result;
+        let result, responded;
+        const payload=active.map(({q})=>({id:q.id,title:q.title,options:q.options,type:q.type,blankCount:q.blankCount,...(q.imageKey?{imageKey:q.imageKey,vision:q.vision}:{})}));
         for (let attempt = 0; attempt < 3 && isSearching; attempt++) {
-          try { result = await sendToBackground('solveBatch',{questions:active.map(c=>({id:c.q.id,title:c.q.title,options:c.q.options,type:c.q.type,blankCount:c.q.blankCount,...(c.q.imageKey?{imageKey:c.q.imageKey,vision:c.q.vision}:{})}))}); }
-          catch(error) { result = {error:error.message}; }
+          const request=sendToBackground('solveBatch',{questions:payload})
+            .catch(error=>({error:error.message})).finally(()=>{responded=Date.now();});
+          try {
+            if (pendingFills.length) await drainFills();
+          } catch(error) {
+            stopSearch();
+            await request;
+            log('填答异常，已取消下一批：'+error.message);
+            return;
+          }
+          result=await request;
           if (!isSearching || !result?.error || !isTemporarySolveError(result.error) || attempt === 2) break;
           const wait = [5000,15000][attempt];
           log(`⏳ 批量请求暂时失败，等待 ${wait/1000} 秒后重试（${attempt+1}/2）`);
           await abortableDelay(wait);
         }
         if (!isSearching) return;
-        log(`📩 该批等待 ${((Date.now()-started)/1000).toFixed(1)} 秒，开始按题号核对`);
+        log(`📩 该批等待 ${((responded-started)/1000).toFixed(1)} 秒，开始按题号核对`);
         if (!result || result.error) {
           const error = result?.error || '批量响应为空';
           if(settings.provider!=='chatgpt' && /被截断/.test(error) && active.length>1) {
@@ -3876,26 +4159,31 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         }
         const received = Array.isArray(result.results) ? result.results : [];
         const expected = new Set(active.map(c=>c.q.id));
-        const unique = new Set(received.map(r=>r?.id));
-        const validIds = unique.size === received.length && received.every(r=>expected.has(r?.id));
+        const byId = new Map(received.map(r=>[r?.id,r?.answer]));
+        const validIds = byId.size === received.length && received.every(r=>expected.has(r?.id));
         const fallback = [];
+        const ready=[];
+        // Write the validated group before awaiting any site save. Never hold
+        // a writable cache snapshot across asynchronous page operations.
+        const batchCache=loadCache();
         for (const c of active) {
           if (!isSearching) return;
-          const answer = validIds ? received.find(r=>r.id===c.q.id)?.answer : null;
+          if (shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
+          const answer = validIds ? byId.get(c.q.id) : null;
           if (!isUsableAnswer(c.q,answer)) { fallback.push(c); continue; }
-          c.item.answer = answer;
-          setCacheAnswer(c.q,answer);
-          questionResults.set(c.i+1,{status:'success',answer});
-          renderAnswerTag({element:c.item.el},{answer});
-          searchSuccess++;
-          await fillRecognized(c.item,c.i);
+          setCacheAnswer(c.q,answer,batchCache);
+          ready.push({item:c.item,i:c.i,answer});
         }
+        if (ready.length) saveCache(batchCache);
+        pendingFills=ready;
+        if (!pipeline || fallback.length) await drainFills();
         for (const c of fallback) {
           if (!isSearching) return;
           log(`[第${c.i+1}题] 批量答案缺失或无效，转为单题补问`);
           await processRecognized(c.item,c.i);
         }
       }
+      await drainFills();
     }
 
       // 阶段1: OCR 识别所有题目
@@ -3932,6 +4220,11 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
         questionType = normalizeQuestionType(questionType);
         const earlyAnswerState = getAnswerState(el, questionType);
+        if (earlyAnswerState.protected) {
+          ocrResults.push({el,questionType,ocrTitle:'',ocrOpts:[],answered:false,answerState:earlyAnswerState});
+          log(`[第${currentIndex}题] ${earlyAnswerState.reason}`);
+          continue;
+        }
         if (questionType && earlyAnswerState.answered) {
           ocrResults.push({el, questionType, ocrTitle: '', ocrOpts: [], answered: true, answerState: earlyAnswerState});
           log(`[第${currentIndex}题] 已答过（${earlyAnswerState.reason}），直接跳过识别`);
@@ -4022,6 +4315,11 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       log(`📊 填答完成: 成功 ${filled} | 失败 ${failed}`);
       const repair = await repairUnanswered(ocrResults, {fill: true, delay});
       if (isSearching) {
+        if (repair.remaining.length) lastFlowError=repair.remaining.length<=3
+          ? '第 '+repair.remaining.join('、')+' 题待核对' : repair.remaining.length+' 道题待核对';
+        const seconds=ms=>(ms/1000).toFixed(1);
+        const {start,requests,images,fill,calls}=flowStats;
+        log(`⏱ 总计 ${seconds(performance.now()-start)} 秒，搜题 ${calls} 次共 ${seconds(requests)} 秒，图片读取 ${seconds(images)} 秒，填答与确认 ${seconds(fill)} 秒（各阶段可能重叠）`);
         log(repair.remaining.length ? '⚠ 流程结束，仍有漏题需要检查。' : '🎉 一键流程全部完成！');
         showSummary();
       }
@@ -4031,6 +4329,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       isSearching = false;
       if (window.__xxtDelayResolve) window.__xxtDelayResolve();
       await searchQueue;
+      flowStats=null;
       activeFlow = false;
       if (!wasStopped) totalCount = currentIndex;
       updateFloatBtn();
@@ -4071,12 +4370,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         <div class="xxt-progress-track"><div id="xxt-float-progress-bar"></div></div>
         <div id="xxt-float-actions">
           <button id="xxt-float-oneclick" type="button" class="xxt-btn-hero">一键答题</button>
+          <button id="xxt-float-redo" type="button" class="xxt-btn xxt-btn-reuse" hidden title="只处理判错的选择题，优先使用本页公布的正确答案，其次使用本机纠正记录，不提交">重做错题</button>
           <div id="xxt-float-tools" class="xxt-tools-area${toolsCollapsed ? ' xxt-collapsed' : ''}">
             <div class="xxt-tools-grid">
               <button id="xxt-float-preview" type="button" class="xxt-btn xxt-btn-sub">检查抓题</button>
               <button id="xxt-float-start" type="button" class="xxt-btn xxt-btn-sub">搜题</button>
               <button id="xxt-float-fill" type="button" class="xxt-btn xxt-btn-sub">填答</button>
-              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear">清空答案</button>
+              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear" title="${pageAdapter?.kind==='homework'?'清空本页可编辑答案，包括已判对题。只改错题请直接点「重做错题」':'清空本页可编辑答案'}">清空答案</button>
             </div>
             ${corrections && pageAdapter?.kind === 'exam' ? '<button id="xxt-float-reuse" type="button" class="xxt-btn xxt-btn-reuse">只填纠正答案</button>' : ''}
           </div>
@@ -4151,6 +4451,31 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if(first) first.open=true;
     });
     document.getElementById('xxt-float-fill').addEventListener('click', () => autoFillAll(false));
+    const redo=document.getElementById('xxt-float-redo');
+    const refreshRedo=()=>{
+      const candidates=new Set([...document.querySelectorAll('.mark_answer .marking_cuo')].map(n=>n.closest('.questionLi')));
+      const count=[...candidates].filter(el=>el && pageAdapter.grade(el)==='wrong').length;
+      redo.hidden=!count;
+      if (count) redo.textContent='重做错题（'+count+'）';
+    };
+    if (pageAdapter?.grade) {
+      refreshRedo();
+      const observer=new MutationObserver(changes=>{
+        const marks='.marking_cuo,.marking_dui';
+        if (changes.some(change=>{
+          if (change.type==='attributes') {
+            const el=change.target;
+            return el.matches(marks) || el.matches('.mark_answer,.questionLi') ||
+              (el.closest('.mark_answer') && (el.querySelector(marks) || /\bmarking_(cuo|dui)\b/.test(change.oldValue)));
+          }
+          return [...change.addedNodes,...change.removedNodes].some(n=>
+            n.matches?.(marks) || n.querySelector?.(marks));
+        })) refreshRedo();
+      });
+      observer.observe(document.body,{childList:true,subtree:true,attributeOldValue:true,
+        attributeFilter:['class','style','hidden','aria-hidden']});
+      redo.addEventListener('click',redoWrongFlow);
+    }
     document.getElementById('xxt-float-reuse')?.addEventListener('click', ()=>autoFillAll(true));
     document.getElementById('xxt-float-refill').addEventListener('click', reFillAll);
 
@@ -4181,6 +4506,8 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     const capsule = document.getElementById('xxt-float-capsule-info');
     const shortVer = PLUGIN_VERSION.replace(/-local$/, '');
     const stopping = activeFlow && !isSearching;
+    const redo=document.getElementById('xxt-float-redo');
+    if (redo) redo.disabled=activeFlow || isSearching || correctionBusy;
 
     btn.disabled = stopping;
     if (hero) {
@@ -4203,6 +4530,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : '…';
       if (bar) { bar.style.width = `${Math.max(12, pct)}%`; bar.classList.add('active'); }
       if (capsule) capsule.textContent = totalCount > 0 ? `答题中 ${currentIndex}/${totalCount}` : '答题中…';
+      if (flowStats?.previewBatch) {
+        const progress=flowStats.confirmed+'/'+totalCount;
+        status.textContent='正在答题 · 已保存';
+        if (countEl) countEl.textContent=progress;
+        if (capsule) capsule.textContent='已保存 '+progress;
+        if (bar) bar.style.width=(100*flowStats.confirmed/Math.max(1,totalCount))+'%';
+      }
     } else {
       btn.textContent = '搜题';
       btn.classList.remove('running');
@@ -4213,7 +4547,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : `v${shortVer}`;
         if (bar) bar.style.width = `${pct}%`;
       } else if (lastFlowError) {
-        status.textContent = '已暂停：' + lastFlowError;
+        status.textContent = lastFlowError.endsWith('待核对') ? lastFlowError : '已暂停：' + lastFlowError;
         if (countEl) countEl.textContent = '异常';
         if (bar) bar.style.width = `${pct}%`;
       } else if (currentIndex > 0) {
@@ -4224,6 +4558,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         status.textContent = `就绪 · v${shortVer}`;
         if (countEl) countEl.textContent = `v${shortVer}`;
         if (bar) bar.style.width = '100%';
+      }
+      if (isExamPreviewPage() && totalCount>0 && (wasStopped || lastFlowError)) {
+        const rows=[...document.querySelectorAll('div[id^="sigleQuestionDiv_"]')];
+        const saved=rows.filter(row=>isAlreadyAnswered(row)).length;
+        if (wasStopped) status.textContent='已停止，可重新开始';
+        if (countEl) countEl.textContent='已保存 '+saved+'/'+rows.length;
+        if (bar) bar.style.width=(100*saved/Math.max(1,rows.length))+'%';
       }
     }
   }
@@ -4839,9 +5180,18 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       prepareFill,
       reset: () => { previewStopEpoch++; previewSaveBlocked = false; wakeSaveWaiters(); },
       onStop: () => { previewStopEpoch++; if (isExamPreviewPage()) previewSaveBlocked = true; wakeSaveWaiters(); },
-      answerState: element => !isExamPreviewPage() ? null : previewAnswerIsSaved(element)
-        ? {answered: true, reason: '考试答案已保存'}
-        : {answered: false, reason: '尚未确认保存到考试'},
+      answerState(element) {
+        if (!isExamPreviewPage()) return null;
+        if (previewAnswerIsSaved(element)) return {answered:true,reason:'考试答案已保存'};
+        // Preserve an earlier unconfirmed selection. Never toggle it, retry it
+        // as a blank, or treat it as saved. A new save failure still halts.
+        const wrapper=element.closest('div[id^="sigleQuestionDiv_"]');
+        if (wrapper && (wrapper.classList.contains('_unsavedstate') ||
+            wrapper.querySelector('.check_answer,.check_answer_dx,.answerBg.cur,.answerBg.checked,.answerBg.selected,.answerBg [aria-checked="true"],.answerBg[aria-checked="true"]'))) {
+          return {answered:false,protected:true,reason:'已有作答，尚无保存确认，保留原选项并跳过，请单独核对'};
+        }
+        return {answered:false,reason:'尚未确认保存到考试'};
+      },
       autoFillAnswer, auditChoice, clickOption: clickPreviewOption
     };
   };
@@ -4852,7 +5202,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 (function () {
   'use strict';
 
-  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.32') + '-local';
+  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.39') + '-local';
 
   // 四套界面主题：auto（跟随系统）/ light（浅色毛玻璃）/ paper（暖纸护眼）/ dark（石墨暗夜）
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -4917,6 +5267,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   let activeFlow = false;
   let wasStopped = false;
   let lastFlowError = '';
+  let flowStats = null;
   const pendingFlowWaits = new Set();
   let requestSequence = 0;
   let pageAdapter = null;
@@ -4929,11 +5280,19 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   // Keep legacy answers untouched; their letter mapping cannot be verified.
   const CACHE_KEY = 'xxt_answer_cache_v2';
 
-  function loadCache() {
+  // Compare the raw value on each read so another tab's changes are visible.
+  let lastCacheText, lastCache;
+  function readCache() {
     try {
-      return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}');
+      const raw=localStorage.getItem(CACHE_KEY) || '{}';
+      if (raw!==lastCacheText) {
+        lastCache=JSON.parse(raw) || {};
+        lastCacheText=raw;
+      }
+      return lastCache;
     } catch { return {}; }
   }
+  function loadCache() { return {...readCache()}; }
 
   // 启动时清理格式不合法的旧缓存（单选题缓存了长文本等）
   function cleanupBadCache() {
@@ -4968,7 +5327,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   }
 
   function saveCache(cache) {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+    const raw=JSON.stringify(cache);
+    localStorage.setItem(CACHE_KEY, raw);
+    lastCacheText=raw;
+    lastCache=cache;
   }
 
   const corrections = globalThis.XxtAnswerCorrections;
@@ -4978,17 +5340,21 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     return corrections?.resolve(correctionRecords,question,correctionScope) || null;
   }
   function synchronizeCorrectionCache() {
-    if(!corrections || !correctionScope) return;
-    const result=corrections.reconcileCache(loadCache(),correctionRecords,correctionScope,activeCacheNamespace);
+    if(!corrections || !correctionScope || !correctionRecords.length) return;
+    const result=corrections.reconcileCache(readCache(),correctionRecords,correctionScope,activeCacheNamespace);
     if(result.changed) saveCache(result.cache);
   }
   function clearRelatedCache(question) {
+    clearCorrectionKeys(new Set([corrections.key(question,correctionScope)]));
+  }
+  function clearCorrectionKeys(keys) {
+    if (!keys.size) return;
     const cache=loadCache();
     for(const key of Object.keys(cache)) {
       try {
         const [type,title,options,blankCount,namespace='',imageKey='']=JSON.parse(key);
         const sameScope=corrections.matchesCacheScope(namespace,correctionScope);
-        if(sameScope && corrections.key({type,title,options,blankCount,imageKey},correctionScope)===corrections.key(question,correctionScope)) delete cache[key];
+        if(sameScope && keys.has(corrections.key({type,title,options,blankCount,imageKey},correctionScope))) delete cache[key];
       } catch { /* unrelated legacy cache */ }
     }
     saveCache(cache);
@@ -4997,13 +5363,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     if(area==='local' && corrections && changes[corrections.STORAGE_KEY]) {
       const next=corrections.withApiScope(changes[corrections.STORAGE_KEY].newValue || [],correctionScope).filter(r=>r && r.scope===correctionScope);
       const remainingKeys = new Set(next.map(corrections.recordKey));
-      for(const record of correctionRecords) if(!remainingKeys.has(corrections.recordKey(record))) clearRelatedCache(corrections.questionOf(record));
-      correctionRecords=next;
+      const removed=new Set(correctionRecords.map(corrections.recordKey).filter(k=>!remainingKeys.has(k)));
+      clearCorrectionKeys(removed);
+      correctionRecords=corrections.indexed(next);
       synchronizeCorrectionCache();
     }
   });
   function selectCacheNamespace(settings) {
-    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=settings.correctionRecords || []; }
+    if (corrections) { correctionScope=corrections.scope(settings); correctionRecords=corrections.indexed(settings.correctionRecords); }
     activeCacheNamespace = globalThis.XxtApiProviders ? globalThis.XxtApiProviders.cacheNamespace(settings) : (settings.provider === 'chatgpt'
       ? `chatgpt:${settings.chatgptAccountId || ''}:${settings.chatgptModel || ''}` : '');
     synchronizeCorrectionCache();
@@ -5043,7 +5410,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     const fixed = corrections?.lookup(correctionRecords, question, correctionScope);
     if (fixed?.error) return null;
     if (fixed) return fixed;
-    const answer = (cache || loadCache())[questionCacheKey(question)];
+    const answer = (cache || readCache())[questionCacheKey(question)];
     return isUsableAnswer(question, answer) ? {answer} : null;
   }
 
@@ -5056,14 +5423,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     log(`[第${index}题] ✅ 答案: ${hit.answer} [${source}]`);
   }
 
-  function setCacheAnswer(question, answer) {
+  function setCacheAnswer(question, answer, batchCache) {
     const correction=corrections?.lookup(correctionRecords,question,correctionScope);
     if(correction?.error) return;
     answer=correction?.answer || answer;
     if (!isUsableAnswer(question, answer)) return;
-    const cache = loadCache();
+    const cache = batchCache || loadCache();
     cache[questionCacheKey(question)] = answer;
-    saveCache(cache);
+    if (!batchCache) saveCache(cache);
   }
 
   // ==================== 通信工具 ====================
@@ -5112,12 +5479,18 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         } catch(error) { reject(error); }
       });
     });
-    return flowWait(promise, requestId ? () => {
+    const result = flowWait(promise, requestId ? () => {
       try {
         chrome.runtime.sendMessage({action: 'cancelSolve', requestId}, () => { void chrome.runtime.lastError; });
       } catch { /* 页面重载后后台通道可能已关闭。 */ }
     } : null, /^(solve|solveBatch)$/.test(action) ? 360000 : action === 'prepareImages' ? 120000 : 15000,
     action === 'getSettings' ? '读取设置超时，请重新加载扩展后重试。' : '后台请求超时，本轮已结束，可重新开始。');
+    const stats=flowStats;
+    if (!stats || !requestId) return result;
+    const start=performance.now();
+    const kind=action==='prepareImages'?'images':'requests';
+    if (kind==='requests') stats.calls++;
+    return result.finally(()=>{stats[kind]+=performance.now()-start;});
   }
 
   // 仅对暂时性故障重试；额度、登录和权限错误需要用户处理。
@@ -5168,10 +5541,23 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       const existing = getAnswerState(q.element, q.type);
       if (existing.protected) {
         remaining.push(q.index);
+        if (fill) questionResults.set(q.index,{status:'fail',answer:null});
         log(`[第${q.index}题] ${existing.reason}`);
         continue;
       }
-      if (existing.answered) continue;
+      if (existing.answered) {
+        if (fill && item.fillAttempted && pageAdapter?.kind==='homework' && /单选|多选/.test(q.type)) {
+          const id=q.element.id.match(/^question(\d+)$/)?.[1];
+          const card=id && document.getElementById('answerSheet'+id);
+          const letters=String(item.answer||'').toUpperCase().replace(/[,，、\s]/g,'');
+          if (!matchesChoice(choiceControls(q),[...letters]) || (card && !card.classList.contains('active'))) {
+            remaining.push(q.index);
+            questionResults.set(q.index,{status:'fail',answer:item.answer});
+            log('[第'+q.index+'题] 选中项或答题卡与预期不符，需人工核对。');
+          }
+        }
+        continue;
+      }
       if(hasImageQuestion(q.element)&&!q.imageKey){remaining.push(q.index);questionResults.set(q.index,{status:'fail',answer:null});log(`[第${q.index}题] 原图未就绪，保留为待处理；不会用文字 OCR 猜测公式。`);continue;}
       if (!fill && questionResults.get(q.index)?.status === 'success') continue;
       if (!isSearching) break;
@@ -5200,7 +5586,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         await abortableDelay(Math.max(1000, delay));
         if (!isSearching) break;
         // 等待期间用户可能已自行作答。
-        if (getAnswerState(q.element, q.type).answered) continue;
+        if (shouldSkipQuestion(q.element, q.type)) continue;
         log(`[第${q.index}题] 🔄 补查答案（仅一轮）`);
         const result = await solveWithRetry(q, q.index, 0);
         if (!isSearching || result.cancelled) break;
@@ -5215,7 +5601,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       }
       if (!isSearching) break;
       if (!answer) { remaining.push(q.index); continue; }
-      if (getAnswerState(q.element, q.type).answered) continue;
+      if (shouldSkipQuestion(q.element, q.type)) continue;
       if (fill && !await autoFillAnswer(q, answer)) {
         remaining.push(q.index);
         questionResults.set(q.index, {status: 'fail', answer});
@@ -5604,7 +5990,12 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   }
 
   function isAlreadyAnswered(el, type = '') {
-    return getAnswerState(el, type).answered;
+    return getAnswerState(el,type).answered;
+  }
+
+  function shouldSkipQuestion(el, type = '') {
+    const state=getAnswerState(el,type);
+    return state.answered || state.protected;
   }
 
 
@@ -5691,7 +6082,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
           const answer=panel.querySelector(`[data-correction-input="${index}"]`).value;
           const result=await sendToBackground(remove?'removeCorrection':'saveCorrection',{expectedScope:correctionScope,question:{title:q.title,type:q.type,options:q.options,blankCount:q.blankCount || 0,imageKey:q.imageKey || ''},answer});
           if(result?.error) throw Error(result.error);
-          clearRelatedCache(q);correctionRecords=result.records || [];
+          clearRelatedCache(q);correctionRecords=corrections.indexed(result.records);
           synchronizeCorrectionCache();
           q.element.querySelector('.xxt-answer-tag')?.remove();
           const fixed=getCorrection(q);if(fixed) renderAnswerTag(q,fixed);
@@ -5800,7 +6191,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         const q = questions[i];
 
         // 跳过已答过的题目
-        if (getAnswerState(q.element, q.type).answered) {
+        if (shouldSkipQuestion(q.element, q.type)) {
           log(`[第${currentIndex}题] 已答过（${q.answerState?.reason || "已有答案"}），跳过`);
           continue;
         }
@@ -5912,6 +6303,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   }
 
   async function autoFillAnswer(question, answer) {
+    const stats=flowStats;
+    if (!stats) return performFill(question,answer);
+    const start=performance.now();
+    try { return await performFill(question,answer); }
+    finally { stats.fill+=performance.now()-start; }
+  }
+
+  async function performFill(question, answer) {
     if (activeFlow && !isSearching) return false;
     try{verifyImageQuestion(question);}catch(error){log(error.message);return false;}
     const preview = isExamPreviewPage();
@@ -5983,9 +6382,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   }
 
   function optionIsSelected(optEl) {
-    return !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
-      || optEl.matches('.cur, .checked, .selected, [aria-checked="true"]')
-      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx, [aria-checked="true"]');
+    const marked = !!optEl.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')
+      || optEl.matches('.cur, .checked, .selected')
+      || !!optEl.querySelector('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx');
+    // On homework a stale accessibility flag can survive clearing the visible circle.
+    if (pageAdapter?.kind==='homework' && optEl.matches('.answerBg') &&
+        optEl.querySelector('span[class*="num_option"]')) return marked;
+    return marked || optEl.matches('[aria-checked="true"]') || !!optEl.querySelector('[aria-checked="true"]');
   }
 
   // A letter click already bubbles to its container. Clicking both can cancel the selection.
@@ -6017,11 +6420,25 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     return optionEls.map((element, index) => ({letter:getOptionLetter(element, index), element}));
   }
 
+  function matchesChoice(options, letters) {
+    return options.length>0 && letters.length>0 && letters.every(l=>options.some(o=>o.letter===l))
+      && options.every(o=>optionIsSelected(o.element)===letters.includes(o.letter));
+  }
+
   async function fillChoice(question, answer) {
     const letters = [...new Set(answer.replace(/[,，、\s]/g, '').toUpperCase()
       .split('').filter(c => /[A-Z]/.test(c)))];
     log(`[填答] 需要选择: ${letters.join(',')}`);
     const options = choiceControls(question);
+    if (question.redo && /多选/.test(question.type)) {
+      for (const opt of options) {
+        if (!isSearching) return false;
+        if (letters.includes(opt.letter) || !optionIsSelected(opt.element)) continue;
+        (opt.element.querySelector('span[class*="num_option"]') || opt.element).click();
+        if (optionIsSelected(opt.element)) await abortableDelay(100);
+        if (optionIsSelected(opt.element)) return false;
+      }
+    }
     let filled = 0;
     for (const letter of letters) {
       if (activeFlow && !isSearching) break;
@@ -6030,7 +6447,8 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (option && await clickOption(option.element)) filled++;
     }
     if (!filled && !pageAdapter?.isBlocked?.()) log('[填答] 未检测到选项实际选中，请核对页面控件');
-    return letters.length > 0 && filled === letters.length;
+    return letters.length > 0 && filled === letters.length &&
+      (pageAdapter?.kind!=='homework' || matchesChoice(choiceControls(question),letters));
   }
 
   // 判断题：匹配对/错选项
@@ -6206,37 +6624,50 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   function clearAllAnswers() {
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return 0; }
     let cleared = 0;
+    const roots=[...document.querySelectorAll('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]')];
+    const editable=selector=>[...document.querySelectorAll(selector)].filter(n=>{
+      if (n.closest('#xxt-answer-panel,#xxt-float,#xxt-correction-review,.mark_answer')) return false;
+      return !roots.length || n.closest('.questionLi,.singleQuesId,.TiMu,.divQuestion,[id^="sigleQuestionDiv"]');
+    });
+    for (const root of roots) {
+      root.querySelectorAll('.xxt-answer-tag').forEach(tag=>tag.remove());
+      if (!root.querySelector('.answerBg,ul.Zy_ulTop')) continue;
+      root.querySelectorAll('.answerBg[aria-checked="true"],.answerBg [aria-checked="true"],ul.Zy_ulTop [aria-checked="true"]')
+        .forEach(n=>n.setAttribute('aria-checked','false'));
+      const id=root.id.match(/^question(\d+)$/)?.[1];
+      if (id && pageAdapter?.kind==='homework') document.getElementById('answerSheet'+id)?.classList.remove('active');
+    }
 
     // 取消 radio/checkbox 选中
-    document.querySelectorAll('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
+    editable('input[type="radio"]:checked, input[type="checkbox"]:checked').forEach(input => {
       input.checked = false;
       input.dispatchEvent(new Event('change', { bubbles: true }));
       cleared++;
     });
 
     // 移除选项高亮样式 + 单/多选 check_answer / check_answer_dx
-    document.querySelectorAll('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
+    editable('div.answerBg.cur, div.answerBg.checked, div.answerBg.selected').forEach(el => {
       el.classList.remove('cur', 'checked', 'selected');
       cleared++;
     });
-    document.querySelectorAll('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
+    editable('span[class*="num_option"].check_answer, span[class*="num_option"].check_answer_dx').forEach(el => {
       el.classList.remove('check_answer', 'check_answer_dx');
       cleared++;
     });
 
     // 清除文本输入与富文本编辑区
-    document.querySelectorAll('input[type="text"]').forEach(input => {
+    editable('input[type="text"]').forEach(input => {
       if (input.value) { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('textarea').forEach(ta => {
+    editable('textarea').forEach(ta => {
       if (ta.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (ta.value) { ta.value = ''; ta.dispatchEvent(new Event('input', { bubbles: true })); cleared++; }
     });
-    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+    editable('[contenteditable="true"]').forEach(el => {
       if (el.closest('#xxt-answer-panel, #xxt-float, #xxt-correction-review')) return;
       if (el.textContent.trim() || el.querySelector('img, svg, math')) { el.textContent = ''; cleared++; }
     });
-    document.querySelectorAll('iframe').forEach(frame => {
+    editable('iframe').forEach(frame => {
       try {
         const doc = frame.contentDocument;
         if (!doc?.body) return;
@@ -6253,7 +6684,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     });
 
     // 仅清除真正的隐藏答案字段，保留 answerId/answerCount/answertype 等元数据
-    document.querySelectorAll('input[type="hidden"][name]').forEach(input => {
+    editable('input[type="hidden"][name]').forEach(input => {
       const name = input.name || '';
       if (!/^answers?(?:\d+(?:_\d+)*|_\d+(?:_\d+)*|\[\d+\])?$/i.test(name)) return;
       if (input.value) { input.value = ''; cleared++; }
@@ -6267,7 +6698,12 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     if (isSearching || activeFlow || correctionBusy) { log('当前任务尚未结束，请先停止再清空；已有答案已保留。'); return; }
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return; }
     const cleared = clearAllAnswers();
-    log(`已清空 ${cleared} 处作答内容（如需重新填入可点「填答」）`);
+    questionResults.clear();
+    currentIndex=totalCount=0;
+    lastFlowError='';
+    wasStopped=false;
+    updateFloatBtn();
+    log(`已清空 ${cleared} 处作答内容，如需重新填入可点「一键答题」。`);
   }
 
   // 一键填答所有已有答案的题目
@@ -6337,7 +6773,8 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         }
       }
 
-      await new Promise(r => setTimeout(r, settings.fastMode === false ? 200 : 0));
+      if (settings.fastMode === false) await abortableDelay(200);
+      else if ((filled+failed)%10===0) await abortableDelay(0);
     }
 
     log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`);
@@ -6429,8 +6866,99 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
   // ==================== 一键流程：OCR → 搜题 → 填答 ====================
 
+  function redoItems() {
+    if (!pageAdapter?.grade) return [];
+    return [...document.querySelectorAll('.questionLi')].map((element,i)=>({
+      element,index:i+1,grade:pageAdapter.grade(element),
+      type:normalizeQuestionType(element.querySelector('.mark_name .colorShallow')?.textContent || '')
+    }));
+  }
+
+  function validRedoChoice(question,answer) {
+    if (!answer || !/^[A-Z]+$/.test(answer) || new Set(answer).size!==answer.length ||
+        (/单选/.test(question.type) && answer.length!==1)) return false;
+    const labels=choiceControls(question).map(o=>o.letter);
+    return labels.length>=2 && new Set(labels).size===labels.length && [...answer].every(l=>labels.includes(l));
+  }
+
+  async function redoWrong(items) {
+    const wrong=items.filter(q=>q.grade==='wrong');
+    totalCount=wrong.length;
+    currentIndex=0;
+    questionResults.clear();
+    const verified=[], pending=new Set();
+    log('重做错题：共 '+totalCount+' 道，保留其余 '+(items.length-totalCount)+' 道。不会提交作业。');
+    let settings;
+    for (const item of wrong) {
+      if (!isSearching) return;
+      const {element,index,type}=item;
+      currentIndex++;
+      updateFloatBtn();
+      try {
+        if (!element.isConnected || pageAdapter.grade(element)!=='wrong' || !/单选|多选/.test(type)) throw Error('题型或批阅标记需人工核对');
+        let answer=pageAdapter.publishedChoice(element);
+        if (!answer) {
+          if (!settings) {
+            settings=await sendToBackground('getSettings');
+            selectCacheNamespace(settings);
+          }
+          if (!isSearching) return;
+          if (hasImageQuestion(element)) throw Error('图片题缺少明确公布答案');
+          const parsed=await extractOneQuestion(element,index-1);
+          answer=getCorrection(parsed)?.answer;
+        }
+        if (!isSearching) return;
+        if (!validRedoChoice(item,answer)) throw Error('未找到能对应本题选项的公布或纠正答案');
+        const q={...item,redo:true};
+        const filled=await autoFillAnswer(q,answer);
+        if (!isSearching) return;
+        if (!filled) throw Error('网页未确认选中，请检查是否允许重做');
+        verified.push({q,answer});
+      } catch (error) {
+        pending.add(index);
+        questionResults.set(index,{status:'fail',answer:null});
+        log('[第'+index+'题] '+error.message);
+      }
+      if (currentIndex%10===0) await abortableDelay(16);
+    }
+    if (!isSearching) return;
+    await abortableDelay(150);
+    if (!isSearching) return;
+    for (const {q,answer} of verified) {
+      const id=q.element.id.match(/^question(\d+)$/)?.[1];
+      const card=id && document.getElementById('answerSheet'+id);
+      const ok=q.element.isConnected && matchesChoice(choiceControls(q),[...answer]) &&
+        (!card || card.classList.contains('active'));
+      if (!ok) pending.add(q.index);
+      questionResults.set(q.index,{status:ok?'success':'fail',answer});
+    }
+    if (pending.size) {
+      lastFlowError=pending.size+' 道错题未确认';
+      log('请核对第 '+[...pending].sort((a,b)=>a-b).join('、')+' 题。');
+    }
+    log('重做错题：已核对选中 '+(totalCount-pending.size)+'/'+totalCount+'，待核对 '+pending.size+'。未提交。');
+  }
+
+  // 批阅结果只用于主动重做。普通答题按实际作答状态判断，不读取批阅标记。
+  async function redoWrongFlow() {
+    if (!pageAdapter?.grade || isSearching || activeFlow || correctionBusy) return;
+    activeFlow = isSearching = true;
+    wasStopped = false;
+    lastFlowError = '';
+    try {
+      pageAdapter.reset?.();
+      await redoWrong(redoItems());
+    } catch (err) {
+      if (!wasStopped) { lastFlowError = err.message; log('重做中断：' + err.message); }
+    } finally {
+      activeFlow = isSearching = false;
+      updateFloatBtn();
+    }
+  }
+
   async function oneClickFlow() {
     if (isSearching || activeFlow || correctionBusy) return;
+    flowStats={start:performance.now(),requests:0,images:0,fill:0,calls:0};
     activeFlow = true;
     isSearching = true;
     wasStopped = false;
@@ -6480,7 +7008,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     let searchSuccess = 0, filled = 0, failed = 0;
 
     async function fillRecognized(item, i) {
-      if (!isSearching || !item.answer || getAnswerState(item.el, item.questionType).answered) return;
+      if (!isSearching || !item.answer || shouldSkipQuestion(item.el, item.questionType)) return;
       const fillStart = Date.now();
       const question={index:i+1,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
         blankCount:item.blankCount || 0,element:item.el,imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
@@ -6489,15 +7017,20 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         item.answer=null;item.retryAllowed=false;log(`[第${i+1}题] ${correction.error}`);return;
       }
       if (correction?.answer) item.answer=correction.answer;
+      item.fillAttempted=true;
       const ok = await autoFillAnswer(question, item.answer);
       if (!isSearching) return;
-      if (ok) { filled++; log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`); }
+      if (ok) {
+        filled++;
+        if (flowStats?.previewBatch) { flowStats.confirmed++; updateFloatBtn(); }
+        log(`[第${i + 1}题] ✅ 已填答: ${item.answer}（填入 ${Date.now() - fillStart}ms）`);
+      }
       else { failed++; log(`[第${i + 1}题] ❌ 填答失败，结束时补查`); }
     }
 
     async function processRecognized(item, i) {
       if (!isSearching) return;
-        if (getAnswerState(item.el, item.questionType).answered) {
+        if (shouldSkipQuestion(item.el, item.questionType)) {
           log(`[第${i + 1}题] 已答过（${item.answerState?.reason || "已有答案"}），跳过`);
           return;
         }
@@ -6559,20 +7092,44 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
     async function processPageBatch(items) {
       const candidates = [];
+      // In preview, overlap one model request with the previous group's
+      // serial save queue. No two requests or two saves run in parallel.
+      const pipeline=isExamPreviewPage() && items.every(item=>item.answerState?.answered ||
+        item.answerState?.protected || (!item.imageKey && /单选|多选|判断/.test(item.questionType)));
+      if (isExamPreviewPage()) {
+        flowStats.previewBatch=true;
+        flowStats.confirmed=items.filter(item=>item.answerState?.answered && !item.answerState.protected).length;
+        updateFloatBtn();
+      }
+      let pendingFills=[];
+      async function drainFills() {
+        const group=pendingFills;
+        pendingFills=[];
+        for (const {item,i,answer} of group) {
+          if (!isSearching) return;
+          if (shouldSkipQuestion(item.el,item.questionType)) continue;
+          item.answer=answer;
+          questionResults.set(i+1,{status:'success',answer});
+          renderAnswerTag({element:item.el},{answer});
+          searchSuccess++;
+          await fillRecognized(item,i);
+        }
+      }
+      let cache;
       for (const [i,item] of items.entries()) {
         if (!isSearching) return;
-        if (getAnswerState(item.el,item.questionType).answered) continue;
+        if (shouldSkipQuestion(item.el,item.questionType)) continue;
         const q = {id:String(i + 1),title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
         if (!q.title || !/^(单选题|多选题|判断题|填空题|简答题|论述题|问答题)$/.test(q.type) || (/单选|多选|判断/.test(q.type) && q.options.length < 2)) continue;
-        const hit = getCacheResult(q);
+        const hit = getCacheResult(q,cache ??= readCache());
         if (hit) {
           const cached = hit.answer;
           logCacheHit(i + 1, hit);
-          item.answer = cached;
-          questionResults.set(i + 1,{status:'success',answer:cached});
-          renderAnswerTag({element:item.el},{answer:cached});
-          searchSuccess++;
-          await fillRecognized(item,i);
+          pendingFills.push({item,i,answer:cached});
+          if (!pipeline) {
+            await drainFills();
+            cache=undefined;
+          }
         } else if (localOnly) {
           item.retryAllowed=false;
           log(`[第${i+1}题] 本机没有可填答案。`);
@@ -6593,26 +7150,37 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (chunk.length) chunks.push(chunk);
       for (const [batchIndex,group] of chunks.entries()) {
         if (!isSearching) return;
-        const active = group.filter(c=>!getAnswerState(c.item.el,c.item.questionType).answered);
+        const active = group.filter(c=>!shouldSkipQuestion(c.item.el,c.item.questionType));
         if (!active.length) continue;
         if (active.length === 1 || JSON.stringify(active.map(c=>({title:c.q.title,options:c.q.options,type:c.q.type}))).length > 28000) {
+          await drainFills();
           for (const c of active) { if (!isSearching) return; await processRecognized(c.item,c.i); }
           continue;
         }
         for(const c of active)verifyImageQuestion(c.q);
         log(`📨 第 ${batchIndex + 1}/${chunks.length} 批：合并 ${active.length} 道题，等待模型完整回答...`);
         const started = Date.now();
-        let result;
+        let result, responded;
+        const payload=active.map(({q})=>({id:q.id,title:q.title,options:q.options,type:q.type,blankCount:q.blankCount,...(q.imageKey?{imageKey:q.imageKey,vision:q.vision}:{})}));
         for (let attempt = 0; attempt < 3 && isSearching; attempt++) {
-          try { result = await sendToBackground('solveBatch',{questions:active.map(c=>({id:c.q.id,title:c.q.title,options:c.q.options,type:c.q.type,blankCount:c.q.blankCount,...(c.q.imageKey?{imageKey:c.q.imageKey,vision:c.q.vision}:{})}))}); }
-          catch(error) { result = {error:error.message}; }
+          const request=sendToBackground('solveBatch',{questions:payload})
+            .catch(error=>({error:error.message})).finally(()=>{responded=Date.now();});
+          try {
+            if (pendingFills.length) await drainFills();
+          } catch(error) {
+            stopSearch();
+            await request;
+            log('填答异常，已取消下一批：'+error.message);
+            return;
+          }
+          result=await request;
           if (!isSearching || !result?.error || !isTemporarySolveError(result.error) || attempt === 2) break;
           const wait = [5000,15000][attempt];
           log(`⏳ 批量请求暂时失败，等待 ${wait/1000} 秒后重试（${attempt+1}/2）`);
           await abortableDelay(wait);
         }
         if (!isSearching) return;
-        log(`📩 该批等待 ${((Date.now()-started)/1000).toFixed(1)} 秒，开始按题号核对`);
+        log(`📩 该批等待 ${((responded-started)/1000).toFixed(1)} 秒，开始按题号核对`);
         if (!result || result.error) {
           const error = result?.error || '批量响应为空';
           if(settings.provider!=='chatgpt' && /被截断/.test(error) && active.length>1) {
@@ -6630,26 +7198,31 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         }
         const received = Array.isArray(result.results) ? result.results : [];
         const expected = new Set(active.map(c=>c.q.id));
-        const unique = new Set(received.map(r=>r?.id));
-        const validIds = unique.size === received.length && received.every(r=>expected.has(r?.id));
+        const byId = new Map(received.map(r=>[r?.id,r?.answer]));
+        const validIds = byId.size === received.length && received.every(r=>expected.has(r?.id));
         const fallback = [];
+        const ready=[];
+        // Write the validated group before awaiting any site save. Never hold
+        // a writable cache snapshot across asynchronous page operations.
+        const batchCache=loadCache();
         for (const c of active) {
           if (!isSearching) return;
-          const answer = validIds ? received.find(r=>r.id===c.q.id)?.answer : null;
+          if (shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
+          const answer = validIds ? byId.get(c.q.id) : null;
           if (!isUsableAnswer(c.q,answer)) { fallback.push(c); continue; }
-          c.item.answer = answer;
-          setCacheAnswer(c.q,answer);
-          questionResults.set(c.i+1,{status:'success',answer});
-          renderAnswerTag({element:c.item.el},{answer});
-          searchSuccess++;
-          await fillRecognized(c.item,c.i);
+          setCacheAnswer(c.q,answer,batchCache);
+          ready.push({item:c.item,i:c.i,answer});
         }
+        if (ready.length) saveCache(batchCache);
+        pendingFills=ready;
+        if (!pipeline || fallback.length) await drainFills();
         for (const c of fallback) {
           if (!isSearching) return;
           log(`[第${c.i+1}题] 批量答案缺失或无效，转为单题补问`);
           await processRecognized(c.item,c.i);
         }
       }
+      await drainFills();
     }
 
       // 阶段1: OCR 识别所有题目
@@ -6686,6 +7259,11 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
         questionType = normalizeQuestionType(questionType);
         const earlyAnswerState = getAnswerState(el, questionType);
+        if (earlyAnswerState.protected) {
+          ocrResults.push({el,questionType,ocrTitle:'',ocrOpts:[],answered:false,answerState:earlyAnswerState});
+          log(`[第${currentIndex}题] ${earlyAnswerState.reason}`);
+          continue;
+        }
         if (questionType && earlyAnswerState.answered) {
           ocrResults.push({el, questionType, ocrTitle: '', ocrOpts: [], answered: true, answerState: earlyAnswerState});
           log(`[第${currentIndex}题] 已答过（${earlyAnswerState.reason}），直接跳过识别`);
@@ -6776,6 +7354,11 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       log(`📊 填答完成: 成功 ${filled} | 失败 ${failed}`);
       const repair = await repairUnanswered(ocrResults, {fill: true, delay});
       if (isSearching) {
+        if (repair.remaining.length) lastFlowError=repair.remaining.length<=3
+          ? '第 '+repair.remaining.join('、')+' 题待核对' : repair.remaining.length+' 道题待核对';
+        const seconds=ms=>(ms/1000).toFixed(1);
+        const {start,requests,images,fill,calls}=flowStats;
+        log(`⏱ 总计 ${seconds(performance.now()-start)} 秒，搜题 ${calls} 次共 ${seconds(requests)} 秒，图片读取 ${seconds(images)} 秒，填答与确认 ${seconds(fill)} 秒（各阶段可能重叠）`);
         log(repair.remaining.length ? '⚠ 流程结束，仍有漏题需要检查。' : '🎉 一键流程全部完成！');
         showSummary();
       }
@@ -6785,6 +7368,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       isSearching = false;
       if (window.__xxtDelayResolve) window.__xxtDelayResolve();
       await searchQueue;
+      flowStats=null;
       activeFlow = false;
       if (!wasStopped) totalCount = currentIndex;
       updateFloatBtn();
@@ -6825,12 +7409,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         <div class="xxt-progress-track"><div id="xxt-float-progress-bar"></div></div>
         <div id="xxt-float-actions">
           <button id="xxt-float-oneclick" type="button" class="xxt-btn-hero">一键答题</button>
+          <button id="xxt-float-redo" type="button" class="xxt-btn xxt-btn-reuse" hidden title="只处理判错的选择题，优先使用本页公布的正确答案，其次使用本机纠正记录，不提交">重做错题</button>
           <div id="xxt-float-tools" class="xxt-tools-area${toolsCollapsed ? ' xxt-collapsed' : ''}">
             <div class="xxt-tools-grid">
               <button id="xxt-float-preview" type="button" class="xxt-btn xxt-btn-sub">检查抓题</button>
               <button id="xxt-float-start" type="button" class="xxt-btn xxt-btn-sub">搜题</button>
               <button id="xxt-float-fill" type="button" class="xxt-btn xxt-btn-sub">填答</button>
-              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear">清空答案</button>
+              <button id="xxt-float-refill" type="button" class="xxt-btn xxt-btn-sub xxt-btn-clear" title="${pageAdapter?.kind==='homework'?'清空本页可编辑答案，包括已判对题。只改错题请直接点「重做错题」':'清空本页可编辑答案'}">清空答案</button>
             </div>
             ${corrections && pageAdapter?.kind === 'exam' ? '<button id="xxt-float-reuse" type="button" class="xxt-btn xxt-btn-reuse">只填纠正答案</button>' : ''}
           </div>
@@ -6905,6 +7490,31 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if(first) first.open=true;
     });
     document.getElementById('xxt-float-fill').addEventListener('click', () => autoFillAll(false));
+    const redo=document.getElementById('xxt-float-redo');
+    const refreshRedo=()=>{
+      const candidates=new Set([...document.querySelectorAll('.mark_answer .marking_cuo')].map(n=>n.closest('.questionLi')));
+      const count=[...candidates].filter(el=>el && pageAdapter.grade(el)==='wrong').length;
+      redo.hidden=!count;
+      if (count) redo.textContent='重做错题（'+count+'）';
+    };
+    if (pageAdapter?.grade) {
+      refreshRedo();
+      const observer=new MutationObserver(changes=>{
+        const marks='.marking_cuo,.marking_dui';
+        if (changes.some(change=>{
+          if (change.type==='attributes') {
+            const el=change.target;
+            return el.matches(marks) || el.matches('.mark_answer,.questionLi') ||
+              (el.closest('.mark_answer') && (el.querySelector(marks) || /\bmarking_(cuo|dui)\b/.test(change.oldValue)));
+          }
+          return [...change.addedNodes,...change.removedNodes].some(n=>
+            n.matches?.(marks) || n.querySelector?.(marks));
+        })) refreshRedo();
+      });
+      observer.observe(document.body,{childList:true,subtree:true,attributeOldValue:true,
+        attributeFilter:['class','style','hidden','aria-hidden']});
+      redo.addEventListener('click',redoWrongFlow);
+    }
     document.getElementById('xxt-float-reuse')?.addEventListener('click', ()=>autoFillAll(true));
     document.getElementById('xxt-float-refill').addEventListener('click', reFillAll);
 
@@ -6935,6 +7545,8 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     const capsule = document.getElementById('xxt-float-capsule-info');
     const shortVer = PLUGIN_VERSION.replace(/-local$/, '');
     const stopping = activeFlow && !isSearching;
+    const redo=document.getElementById('xxt-float-redo');
+    if (redo) redo.disabled=activeFlow || isSearching || correctionBusy;
 
     btn.disabled = stopping;
     if (hero) {
@@ -6957,6 +7569,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : '…';
       if (bar) { bar.style.width = `${Math.max(12, pct)}%`; bar.classList.add('active'); }
       if (capsule) capsule.textContent = totalCount > 0 ? `答题中 ${currentIndex}/${totalCount}` : '答题中…';
+      if (flowStats?.previewBatch) {
+        const progress=flowStats.confirmed+'/'+totalCount;
+        status.textContent='正在答题 · 已保存';
+        if (countEl) countEl.textContent=progress;
+        if (capsule) capsule.textContent='已保存 '+progress;
+        if (bar) bar.style.width=(100*flowStats.confirmed/Math.max(1,totalCount))+'%';
+      }
     } else {
       btn.textContent = '搜题';
       btn.classList.remove('running');
@@ -6967,7 +7586,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         if (countEl) countEl.textContent = totalCount > 0 ? `${currentIndex}/${totalCount}` : `v${shortVer}`;
         if (bar) bar.style.width = `${pct}%`;
       } else if (lastFlowError) {
-        status.textContent = '已暂停：' + lastFlowError;
+        status.textContent = lastFlowError.endsWith('待核对') ? lastFlowError : '已暂停：' + lastFlowError;
         if (countEl) countEl.textContent = '异常';
         if (bar) bar.style.width = `${pct}%`;
       } else if (currentIndex > 0) {
@@ -6978,6 +7597,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         status.textContent = `就绪 · v${shortVer}`;
         if (countEl) countEl.textContent = `v${shortVer}`;
         if (bar) bar.style.width = '100%';
+      }
+      if (isExamPreviewPage() && totalCount>0 && (wasStopped || lastFlowError)) {
+        const rows=[...document.querySelectorAll('div[id^="sigleQuestionDiv_"]')];
+        const saved=rows.filter(row=>isAlreadyAnswered(row)).length;
+        if (wasStopped) status.textContent='已停止，可重新开始';
+        if (countEl) countEl.textContent='已保存 '+saved+'/'+rows.length;
+        if (bar) bar.style.width=(100*saved/Math.max(1,rows.length))+'%';
       }
     }
   }
@@ -7224,12 +7850,13 @@ function makeDraggable(el, handle) {
 })();
 
   }
-if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*"].some(matchesRoute)) {
+if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1-2.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew*","https://mooc1.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/view*","https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/view*"].some(matchesRoute)) {
     // Use official answers first. A visible, unambiguous objective grade can
 // verify an already submitted answer without treating it as a publication.
 (() => {
   'use strict';
   const C = globalThis.XxtAnswerCorrections;
+  const selector='div[id^="question"].questionLi';
   function visible(node) {
     for (let el=node; el && el.nodeType===1; el=el.parentElement) {
       if(el.hidden || el.getAttribute('aria-hidden')==='true') return false;
@@ -7278,7 +7905,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
   }
   function read(doc) {
     const items=[], graded=[], rejected=[], skipped=[], questions=[];
-    const nodes=[...doc.querySelectorAll('div[id^="question"].questionLi')];
+    const nodes=[...doc.querySelectorAll(selector)];
     nodes.forEach((el,index)=>{
       try {
         const h3=el.querySelector('h3.mark_name');
@@ -7321,14 +7948,19 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     });
     return {total:nodes.length,items,graded,rejected,skipped,questions};
   }
-  globalThis.XxtPublishedAnswers=Object.freeze({read});
+  globalThis.XxtPublishedAnswers=Object.freeze({read,selector});
 })();
 
 (() => {
   'use strict';
   if(document.getElementById('xxt-correction-review')) return;
+  const homework=location.pathname==='/mooc-ans/mooc2/work/view';
+  if (!homework && location.pathname.startsWith('/mooc-ans/mooc2/work/')) return;
+  const paper=homework?'作业':'试卷', thisPaper=homework?'本次作业':'本卷';
+  const submission=homework?'提交':'交卷';
+  const {selector}=globalThis.XxtPublishedAnswers;
   const C=globalThis.XxtAnswerCorrections;
-  const PLUGIN_VERSION = chrome?.runtime?.getManifest?.()?.version || '1.2.32';
+  const PLUGIN_VERSION = chrome?.runtime?.getManifest?.()?.version || '1.2.39';
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
   const UI_THEME_ORDER = ['auto', 'light', 'paper', 'dark'];
   const UI_THEME_META = {
@@ -7350,7 +7982,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
   panel.innerHTML=`
     <div class="xxt-review-header">
       <div class="xxt-review-title-wrap">
-        <h3>试卷答案纠正</h3>
+        <h3>${paper}答案纠正</h3>
         <span class="xxt-review-ver">v${PLUGIN_VERSION}</span>
       </div>
       <div class="xxt-review-head-actions">
@@ -7360,20 +7992,20 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       </div>
     </div>
     <div class="xxt-review-body">
-      <p class="xxt-review-intro">把本卷确定的正确答案存到本机，下次再遇到同题（即使选项打乱）会直接填，不会改动当前已交试卷。</p>
+      <p class="xxt-review-intro">把${thisPaper}确定的正确答案存到本机，下次再遇到同题（即使选项打乱）会直接填，不会改动当前已交${paper}。</p>
       <div class="xxt-review-stats">
-        <div class="xxt-stat-card" title="试卷已公布答案，或根据得分已确认正确的题数"><strong id="xxt-stat-verified">0</strong><span>可存入正解</span></div>
-        <div class="xxt-stat-card xxt-stat-warn" title="本次交卷答错，或与正确答案不一致的题数"><strong id="xxt-stat-diff">0</strong><span>答错 / 有出入</span></div>
-        <div class="xxt-stat-card" title="试卷没公布答案且扣分了，需你手动确认的题数"><strong id="xxt-stat-pending">0</strong><span>需手动确认</span></div>
+        <div class="xxt-stat-card" title="${paper}已公布答案，或根据得分已确认正确的题数"><strong id="xxt-stat-verified">0</strong><span>可存入正解</span></div>
+        <div class="xxt-stat-card xxt-stat-warn" title="本次${submission}答错，或与正确答案不一致的题数"><strong id="xxt-stat-diff">0</strong><span>答错 / 有出入</span></div>
+        <div class="xxt-stat-card" title="${paper}没公布答案且扣分了，需你手动确认的题数"><strong id="xxt-stat-pending">0</strong><span>需手动确认</span></div>
       </div>
       <p id="xxt-review-summary" class="xxt-review-meta"></p>
       <p id="xxt-review-saved" class="xxt-review-meta"></p>
       <div class="xxt-review-sub-row">
         <button id="xxt-review-toggle" type="button" aria-expanded="false" title="展开看看哪些题答错了，以及正确选项是什么">查看错题明细</button>
-        <button id="xxt-review-cache" type="button" aria-expanded="false" title="展开查看这张卷子有哪些题已经存进本机，以及存的答案是什么">查看本机已存</button>
+        <button id="xxt-review-cache" type="button" aria-expanded="false" title="展开查看本页有哪些题已经存进本机，以及存的答案是什么">查看本机已存</button>
       </div>
-      <button id="xxt-review-import" type="button" class="xxt-review-primary">一键记下本卷正确答案</button>
-      <label class="xxt-review-switch"><input type="checkbox" id="xxt-review-auto"><span>以后打开已交卷页面时，自动记下正确答案</span></label>
+      <button id="xxt-review-import" type="button" class="xxt-review-primary">一键记下${thisPaper}正确答案</button>
+      <label class="xxt-review-switch"><input type="checkbox" id="xxt-review-auto"><span>以后打开${homework?'作业详情页':'已交卷页面'}时，自动记下正确答案</span></label>
       <div id="xxt-review-wrong" hidden></div>
       <div id="xxt-review-saved-list" hidden></div>
       <p id="xxt-review-pending" class="xxt-review-note"></p>
@@ -7398,7 +8030,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
         </div>
       </details>
       <div id="xxt-review-status" role="status"></div>
-      <p class="xxt-review-foot">说明：以上只更新本机纠错记录，绝不会改动你已提交的试卷。</p>
+      <p class="xxt-review-foot">说明：以上只更新本机纠错记录，绝不会改动你已提交的${paper}。</p>
     </div>`;
   document.body.appendChild(panel);
   const entry=document.createElement('button');entry.id='xxt-correction-entry';entry.type='button';
@@ -7472,10 +8104,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     cacheButton.textContent = savedList.hidden ? '查看本机已存' : '收起本机已存';
   }
   function friendlySkipReason(reason) {
-    if (reason === '未公布唯一的正确答案') return '试卷没公布答案，且暂无法反推';
+    if (reason === '未公布唯一的正确答案') return `${paper}没公布答案，且暂无法反推`;
     if (reason === '图片或公式题需人工核对，暂不自动导入') return '含图片或公式，需人工核对';
     if (reason === '答案含图片或公式，需核对原内容') return '答案含图片或公式，需人工核对';
-    if (reason === '答案栏没有完整内容') return '试卷答案栏为空';
+    if (reason === '答案栏没有完整内容') return `${paper}答案栏为空`;
     if (reason === '无法确认填空数量及对应位置') return '无法自动对齐填空位置，请手动录入';
     if (/^提交 .+ 得 .+ 分，本卷未公布完整答案$/.test(reason)) return reason.replace('，本卷未公布完整答案', '（未公布正解，点右侧录入）');
     return reason;
@@ -7496,12 +8128,30 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     return choices.length ? choices.map(o => o.letter + ' ' + o.text).join('、') : answer;
   }
 
-  function renderDifferences(records, scope, conflicts = []) {
+  function compareSubmissions() {
+    // A visible answer key alone tells us nothing about the student's submission.
+    const published = [];
+    let unavailable = 0;
+    for (const item of scan.items) {
+      const {question, mine, answer} = item;
+      if (!mine) { unavailable++; continue; }
+      if (mine === answer) continue;
+      try {
+        if (!C.sameValue(C.create(question,mine,''), C.create(question,answer,''))) {
+          published.push({...item, source:`${thisPaper}公布`});
+        }
+      } catch { unavailable++; }
+    }
     const rows = [
-      ...scan.items.filter(q => q.mine !== q.answer).map(q => ({...q, source:'本卷公布'})),
-      ...scan.graded.filter(q => q.changed).map(q => ({...q, source:'本卷得分核实'})),
+      ...published,
+      ...scan.graded.filter(q => q.changed).map(q => ({...q, source:`${thisPaper}得分核实`})),
       ...scan.rejected.map(q => ({...q, mine:q.answer, answer:null}))
     ].sort((a,b) => a.index - b.index);
+    return {rows, unavailable};
+  }
+
+  function renderDifferences(records, scope, conflicts = []) {
+    const {rows, unavailable} = scan.comparison;
     const sourceNames = {platform:'平台公布', graded:'得分核实', manual:'人工纠正', eliminated:'排除后唯一', ordinary:'普通答案'};
     const receipts = new Map();
     if (records) for (const row of [...C.readReceipts(), ...sharedReceipts]) {
@@ -7514,7 +8164,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       heading.textContent = `第${row.index}题 · ${row.question.title}`;
       const submitted = document.createElement('p');
       submitted.className = 'xxt-diff-mine';
-      submitted.textContent = '本次交卷：' + describeAnswer(row.question, row.mine) +
+      submitted.textContent = `本次${submission}：` + describeAnswer(row.question, row.mine) +
         (row.earned !== undefined ? `（${row.earned}/${row.maximum} 分）` : '');
       const next = document.createElement('p');
       let expected = row.answer;
@@ -7529,7 +8179,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       }
       next.className = expected ? 'xxt-diff-expect' : 'xxt-diff-pending';
       next.textContent = expected ? source + '：' + describeAnswer(row.question, expected)
-        : records ? '待核实：本次得分只能排除交卷时的组合，请手动录入正解。' : '正在核对本机纠正记录…';
+        : records ? `待核实：本次得分只能排除${submission}时的组合，请手动录入正解。` : '正在核对本机纠正记录…';
       div.append(heading, submitted, next);
       if (records) {
         const last = receipts.get(C.key(row.question, scope));
@@ -7540,24 +8190,26 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
         const level = last?.confirmation === 'selected' ? '最近页面选中（平台保存未核实）' :
           sharedReceipts.includes(last) ? '本机最近确认保存' : '本站最近确认填入';
         history.textContent = seen
-          ? `${level}：${seen}（${sourceNames[last.source] || '来源未知'}，${new Date(last.at).toLocaleString('zh-CN')}）。请按时间核对是否属于本次交卷。`
+          ? `${level}：${seen}（${sourceNames[last.source] || '来源未知'}，${new Date(last.at).toLocaleString('zh-CN')}）。请按时间核对是否属于本次${submission}。`
           : '本站尚无这道题的填答回读记录。本机也未查到其他作答页的记录。';
         div.appendChild(history);
       }
       return div;
     }));
-    if (!rows.length) list.textContent = '本卷可核实的题目里，暂未发现答错或有出入的题。';
+    if (!rows.length) list.textContent = unavailable === scan.total && scan.total
+      ? '本页未读到可比对的作答记录，无法判断对错。'
+      : `${thisPaper}可核实的题目里，暂未发现答错或有出入的题。`;
   }
 
   function renderSavedList(rows, total) {
     if (!savedList) return;
     const head = document.createElement('div');
     head.className = 'xxt-saved-head';
-    head.textContent = `本卷本机已存明细（已存 ${rows.length}/${total} 题）`;
+    head.textContent = `${thisPaper}本机已存明细（已存 ${rows.length}/${total} 题）`;
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.className = 'xxt-saved-empty';
-      empty.textContent = '本卷目前还没有存进本机的答案。点上方「一键记下」或下方「手动录入」即可保存。';
+      empty.textContent = `${thisPaper}目前还没有存进本机的答案。点上方「一键记下」或下方「手动录入」即可保存。`;
       savedList.replaceChildren(head, empty);
       return;
     }
@@ -7598,6 +8250,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
   }
 
   function updateSaved(records, scope, cache, conflicts=[]) {
+    records=C.indexed(records);
     const cached=new Set();
     const cachedAnswers=new Map();
     for(const [cacheKey,value] of Object.entries(cache)) {
@@ -7624,7 +8277,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       if(cached.has(key)) cacheHits++;
       if(disputed.has(key)) {
         disputedIndices.push(index);
-        savedRows.push({index, question, answer:'', sourceLabel:'存在冲突', warn:true, note:'本卷结果与已有记录不一致，请手动核对'});
+        savedRows.push({index, question, answer:'', sourceLabel:'存在冲突', warn:true, note:`${thisPaper}结果与已有记录不一致，请手动核对`});
         continue;
       }
       const hit=C.lookup(records,question,scope);
@@ -7640,16 +8293,16 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       }
       if (lost.has(index) && C.sameValue(record,C.create(question,lost.get(index).answer,scope))) {
         staleIndices.push(index);
-        savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:'该答案在本卷已扣分，点上方「一键记下」可更新'});
+        savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:`该答案在${thisPaper}已扣分，点上方「一键记下」可更新`});
         continue;
       }
       if(candidates.has(index) && !C.sameValue(record,C.create(question,candidates.get(index),scope))) {
         if(record.source==='platform' && scan.graded.some(item=>item.index===index)) {
           disputedIndices.push(index);
-          savedRows.push({index, question, answer:hit.answer, sourceLabel:'存在冲突', warn:true, note:'与本卷得分结果不一致，请核对'});
+          savedRows.push({index, question, answer:hit.answer, sourceLabel:'存在冲突', warn:true, note:`与${thisPaper}得分结果不一致，请核对`});
         } else {
           staleIndices.push(index);
-          savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:'与本卷新确认的答案不一致，点上方「一键记下」可更新'});
+          savedRows.push({index, question, answer:hit.answer, sourceLabel:'旧记录待更新', warn:true, note:`与${thisPaper}新确认的答案不一致，点上方「一键记下」可更新`});
         }
         continue;
       }
@@ -7668,18 +8321,18 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     }
     const sourceBits = [];
     const fromThisPaper = verified - historical - eliminated;
-    if (fromThisPaper > 0) sourceBits.push(`本卷确认 ${fromThisPaper} 道`);
+    if (fromThisPaper > 0) sourceBits.push(`${thisPaper}确认 ${fromThisPaper} 道`);
     if (historical > 0) sourceBits.push(`以前存过 ${historical} 道`);
     if (eliminated > 0) sourceBits.push(`排除错项得出 ${eliminated} 道`);
-    get('saved').textContent = `本卷已保存 ${verified}/${scan.total} 道核实答案，手动录入 ${manual} 道，本机缓存命中 ${cacheHits} 道。`
+    get('saved').textContent = `${thisPaper}已保存 ${verified}/${scan.total} 道核实答案，手动录入 ${manual} 道，本机缓存命中 ${cacheHits} 道。`
       + (sourceBits.length ? `\n（来源：${sourceBits.join('，')}）` : '');
     const format=indices=>indices.join('、');
     get('pending').textContent=[
       pending.size?`待核对题号：${format([...pending])}`:'',
       manualIndices.length?`仅手动录入（尚未被官方答案或满分验证）：${format(manualIndices)}`:'',
       disputedIndices.length?`答案有冲突的题号：${format(disputedIndices)}`:'',
-      staleIndices.length?`旧缓存与本卷不一致（点上方一键记下可更新）：${format(staleIndices)}`:'',
-      missingIndices.length?`本卷已确认正解但尚未存入：${format(missingIndices)}`:''
+      staleIndices.length?`旧缓存与${thisPaper}不一致（点上方一键记下可更新）：${format(staleIndices)}`:'',
+      missingIndices.length?`${thisPaper}已确认正解但尚未存入：${format(missingIndices)}`:''
     ].filter(Boolean).join('。');
     savedBadgeByIndex.clear();
     for (const row of savedRows) {
@@ -7758,7 +8411,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       const raw = inputEl.value;
       const proof = scan.rejected.find(r => r.index === item.index);
       if (proof && C.sameValue(C.create(item.question, raw, ''), C.create(item.question, proof.answer, ''))) {
-        status.textContent = `第 ${item.index} 题你填的这个答案在本卷已经被扣分了，请核对后再保存。`;
+        status.textContent = `第 ${item.index} 题你填的这个答案在${thisPaper}已经被扣分了，请核对后再保存。`;
         return;
       }
       void save('saveCorrection', { question: item.question, answer: raw }).then(ok => {
@@ -7813,7 +8466,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       const empty = document.createElement('p');
       empty.className = 'xxt-manual-empty';
       empty.textContent = scan.questions.length
-        ? '本卷没有待确认的题目，点上方「全部题目」可查看和修改任意一题。'
+        ? `${thisPaper}没有待确认的题目，点上方「全部题目」可查看和修改任意一题。`
         : '暂未读到可录入的题目。';
       manualList.replaceChildren(empty);
       questionText.textContent = '';
@@ -7856,7 +8509,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
       if (proof) {
         const hint = document.createElement('p');
         hint.className = 'xxt-manual-proof';
-        hint.textContent = `本次交卷选 ${proof.answer} 得 ${proof.earned}/${proof.maximum} 分（已自动排除该错项）`;
+        hint.textContent = `本次${submission}选 ${proof.answer} 得 ${proof.earned}/${proof.maximum} 分（已自动排除该错项）`;
         card.appendChild(hint);
       }
 
@@ -7915,8 +8568,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
   }
 
   function refresh() {
-    scan=globalThis.XxtPublishedAnswers.read(document);
-    const diffCount = scan.items.filter(q => q.mine !== q.answer).length + scan.graded.filter(q => q.changed).length + scan.rejected.length;
+    const next=globalThis.XxtPublishedAnswers.read(document);
+    if (homework && scan && JSON.stringify(scan.questions)!==JSON.stringify(next.questions)) {
+      manualDrafts.clear();
+      savedBadgeByIndex.clear();
+    }
+    scan=next;
+    scan.comparison = compareSubmissions();
+    const diffCount = scan.comparison.rows.length;
     lastDiffCount = diffCount;
     const confirmedCount = scan.items.length + scan.graded.length;
     const judgeFixed = scan.graded.filter(q => q.changed).length;
@@ -7924,26 +8583,29 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     const sd = panel.querySelector('#xxt-stat-diff');
     const sp = panel.querySelector('#xxt-stat-pending');
     if (sv) sv.textContent = String(confirmedCount);
-    if (sd) sd.textContent = String(diffCount);
+    if (sd) sd.textContent = scan.total && scan.comparison.unavailable === scan.total ? '—' : String(diffCount);
     if (sp) sp.textContent = String(scan.skipped.length);
     updateToggleLabel();
     if (!scan.total) {
       summary.textContent = '还没读到本页题目，等页面加载完后点右上角「刷新」。';
     } else if (scan.items.length && scan.graded.length) {
-      summary.textContent = `试卷公布了 ${scan.items.length}/${scan.total} 道答案，另按得分确认了 ${scan.graded.length} 道${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已反推正解）` : ''}${scan.skipped.length ? `；还有 ${scan.skipped.length} 题无法自动确定。` : '。'}`;
+      summary.textContent = `${paper}公布了 ${scan.items.length}/${scan.total} 道答案，另按得分确认了 ${scan.graded.length} 道${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已反推正解）` : ''}${scan.skipped.length ? `；还有 ${scan.skipped.length} 题无法自动确定。` : '。'}`;
     } else if (scan.items.length) {
-      summary.textContent = `试卷公布了 ${scan.items.length}/${scan.total} 道正确答案${scan.skipped.length ? `，另有 ${scan.skipped.length} 题无法自动确定。` : '，可直接一键记下。'}`;
+      summary.textContent = `${paper}公布了 ${scan.items.length}/${scan.total} 道正确答案${scan.skipped.length ? `，另有 ${scan.skipped.length} 题无法自动确定。` : '，可直接一键记下。'}`;
     } else if (scan.graded.length) {
-      summary.textContent = `试卷没直接公布答案（${scan.items.length}/${scan.total}），但按得分已确认 ${scan.graded.length} 道正解${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已自动反推）` : ''}${scan.skipped.length ? `；另有 ${scan.skipped.length} 题需手动确认。` : '。'}`;
+      summary.textContent = `${paper}没直接公布答案（${scan.items.length}/${scan.total}），但按得分已确认 ${scan.graded.length} 道正解${judgeFixed ? `（含 ${judgeFixed} 道答错的判断题已自动反推）` : ''}${scan.skipped.length ? `；另有 ${scan.skipped.length} 题需手动确认。` : '。'}`;
     } else {
-      summary.textContent = `试卷没公布答案（${scan.items.length}/${scan.total}），且暂无法靠得分反推正解；可在下方「手动录入正确答案」里补充。`;
+      summary.textContent = `${paper}没公布答案（${scan.items.length}/${scan.total}），且暂无法靠得分反推正解；可在下方「手动录入正确答案」里补充。`;
+    }
+    if (scan.comparison.unavailable) {
+      summary.textContent += ` 其中 ${scan.comparison.unavailable} 题未读到有效作答，不计入错题。`;
     }
     if (confirmedCount > 0) {
       button.textContent = `一键记下这 ${confirmedCount} 道正确答案`;
     } else if (scan.rejected.length > 0) {
       button.textContent = `记下这 ${scan.rejected.length} 道错项（下次自动避开）`;
     } else {
-      button.textContent = '本卷暂无可自动记下的答案';
+      button.textContent = `${thisPaper}暂无可自动记下的答案`;
     }
     const manualSummary = panel.querySelector('#xxt-review-manual-summary');
     if (manualSummary) {
@@ -7964,16 +8626,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
         const choose=document.createElement('button');
         choose.type='button';
         choose.textContent='去填这题';
-        choose.onclick=()=>{
-          if(busy)return;
-          const isPending = scan.skipped.some(s => s.index === item.index);
-          manualUserPickedTab = true;
-          manualFilter = isPending ? 'pending' : 'all';
-          number.value=String(item.index);
-          get('manual').open=true;
-          showQuestion({ scrollToActive: true });
-          answer.focus();
-        };
+        choose.onclick=()=>editQuestion(item.index);
         row.appendChild(choose);
       }
       return row;
@@ -7985,6 +8638,51 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     number.replaceChildren(...scan.questions.map(item=>new Option(`第 ${item.index} 题 · ${item.question.type}`,String(item.index))));
     if(scan.questions.some(item=>String(item.index)===selected)) number.value=selected;
     showQuestion();
+  }
+
+  function editQuestion(index) {
+    if (busy) return;
+    if (!scan.questions.some(item=>item.index===index)) {
+      const reason=scan.skipped.find(item=>item.index===index)?.reason;
+      get('manual').open=false;
+      status.textContent='第 '+index+' 题暂不能纠正，'+(reason || '请刷新后再试。');
+      status.scrollIntoView?.({block:'nearest'});
+      return;
+    }
+    manualUserPickedTab=true;
+    manualFilter=scan.skipped.some(item=>item.index===index)?'pending':'all';
+    number.value=String(index);
+    get('manual').open=true;
+    showQuestion({scrollToActive:true});
+    answer.focus();
+  }
+
+  // Keep our controls outside the stem, options and published answer fields.
+  function addHomeworkButtons() {
+    const nodes=[...document.querySelectorAll(selector)];
+    nodes.forEach((node,i)=>{
+      const anchor=node.querySelector('.mark_answer') || node.querySelector('h3.mark_name');
+      if (!anchor) return;
+      let edit=node.querySelector('button.xxt-homework-correct');
+      if (!edit) {
+        edit=document.createElement('button');
+        edit.type='button';
+        edit.className='xxt-homework-correct';
+        edit.textContent='纠正答案';
+        edit.setAttribute('aria-controls',panel.id);
+        anchor.after(edit);
+      }
+      edit.setAttribute('aria-label','纠正答案（第 '+(i+1)+' 题）');
+      edit.onclick=event=>{
+        event.stopPropagation();
+        if (busy) return;
+        const index=[...document.querySelectorAll(selector)].indexOf(node)+1;
+        if (!index) return;
+        status.textContent='';
+        setOpen(true);
+        editQuestion(index);
+      };
+    });
   }
 
   async function save(action,data) {
@@ -8085,7 +8783,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     })) lastAutomatic=current;
   }
   button.onclick=()=>{void importPaper();};
-  const auto=get('auto'), preference='xxt_auto_import_review_v1';
+  const auto=get('auto'), preference=homework?'xxt_auto_import_homework_v1':'xxt_auto_import_review_v1';
   let lastAutomatic='', autoTimer;
   const schedule=()=>{
     clearTimeout(autoTimer);
@@ -8095,7 +8793,11 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     },350);
   };
   const observer=new MutationObserver(changes=>{
-    const selector='div.questionLi[id^="question"]';
+    if (homework && changes.some(change=>[...change.addedNodes,...change.removedNodes].some(node=>
+      node.matches?.(selector+', h3.mark_name, .mark_answer') || node.querySelector?.(selector+', h3.mark_name, .mark_answer')))) {
+      addHomeworkButtons();
+    }
+    if (!auto.checked) return;
     if (changes.some(change=>change.target.parentElement?.closest(selector) ||
       change.target.closest?.(selector) || [...change.addedNodes].some(node=>node.matches?.(selector) || node.querySelector?.(selector)))) schedule();
   });
@@ -8103,9 +8805,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/exam/test/reVersionPaperMarkContentNew
     auto.checked=enabled;
     observer.disconnect();
     if (enabled) observer.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','class','style']});
+    else if (homework) observer.observe(document.body,{childList:true,subtree:true});
     schedule();
   }
   const preferences=chrome?.storage?.local;
+  if (homework) {
+    addHomeworkButtons();
+    setAutomatic(false);
+  }
   if (preferences) {
     auto.disabled=true;
     preferences.get(preference).then(data=>setAutomatic(data[preference]===true))

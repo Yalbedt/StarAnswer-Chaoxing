@@ -3,6 +3,7 @@
 (() => {
   'use strict';
   const C = globalThis.XxtAnswerCorrections;
+  const selector='div[id^="question"].questionLi';
   function visible(node) {
     for (let el=node; el && el.nodeType===1; el=el.parentElement) {
       if(el.hidden || el.getAttribute('aria-hidden')==='true') return false;
@@ -51,7 +52,7 @@
   }
   function read(doc) {
     const items=[], graded=[], rejected=[], skipped=[], questions=[];
-    const nodes=[...doc.querySelectorAll('div[id^="question"].questionLi')];
+    const nodes=[...doc.querySelectorAll(selector)];
     nodes.forEach((el,index)=>{
       try {
         const h3=el.querySelector('h3.mark_name');
@@ -94,5 +95,5 @@
     });
     return {total:nodes.length,items,graded,rejected,skipped,questions};
   }
-  globalThis.XxtPublishedAnswers=Object.freeze({read});
+  globalThis.XxtPublishedAnswers=Object.freeze({read,selector});
 })();

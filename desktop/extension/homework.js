@@ -3,6 +3,34 @@
   'use strict';
   window.__xxtCreatePageAdapter=helpers=>{
     let epoch=0;
+    function visible(node) {
+      for(let n=node;n;n=n.parentElement){
+        if(n.hidden || n.getAttribute('aria-hidden')==='true')return false;
+        const style=getComputedStyle(n);
+        if(style.display==='none' || style.visibility==='hidden' ||
+           style.visibility==='collapse' || style.opacity==='0' || style.contentVisibility==='hidden')return false;
+      }
+      return true;
+    }
+    function grade(element) {
+      if(location.pathname!=='/mooc-ans/mooc2/work/dowork' || !element) return '';
+      const right=[...element.querySelectorAll('.mark_answer .marking_dui')].some(visible);
+      const wrong=[...element.querySelectorAll('.mark_answer .marking_cuo')].some(visible);
+      if(right && wrong) return 'ambiguous';
+      return right?'right':wrong?'wrong':'';
+    }
+    function publishedChoice(element) {
+      if(grade(element)!=='wrong')return '';
+      const labels=[...element.querySelectorAll('.mark_answer .mark_key i')].filter(n=>
+        /^(?:正确答案|参考答案|correct answer|reference answer)\s*[:：]?$/i.test(n.textContent.trim()) && visible(n));
+      if(labels.length!==1)return '';
+      const label=labels[0], field=label.parentElement;
+      if(field.querySelector('img,math,svg,canvas') || field.querySelectorAll('i').length!==1)return '';
+      const key=[...field.childNodes].filter(n=>n!==label && (n.nodeType===3 || (n.nodeType===1 && visible(n))))
+        .map(n=>n.nodeType===3?n.textContent:(n.innerText??n.textContent)).join('').normalize('NFKC')
+        .replace(/[,、;；\s]/g,'').toUpperCase();
+      return /^[A-Z]+$/.test(key) && new Set(key).size===key.length ? key : '';
+    }
     function context(element){
       if(location.pathname!=='/mooc-ans/mooc2/work/dowork'||!element?.querySelector('.edui-editor iframe'))return null;
       const qid=element.id?.match(/^question(\d+)$/)?.[1],card=qid&&document.getElementById('answerSheet'+qid);
@@ -54,6 +82,6 @@
         if(ok&&card&&!card.classList.contains('active')){helpers.log('选项已变化，但右侧答题状态未确认，不计为填答成功。');return false;}return ok;
       }catch(error){helpers.log(error.message);return false;}
     }
-    return {kind: 'homework',synchronizeExisting,autoFillAnswer,answerState:element=>protectedQuestions.get(element)||null,reset:()=>{epoch++;},onStop:()=>{epoch++;}};
+    return {kind: 'homework',grade,publishedChoice,synchronizeExisting,autoFillAnswer,answerState:element=>protectedQuestions.get(element)||null,reset:()=>{epoch++;},onStop:()=>{epoch++;}};
   };
 })();

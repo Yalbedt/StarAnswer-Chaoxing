@@ -148,7 +148,7 @@ const runtime = `
       }
     }
   };
-  for (const watchedKey of ['xxt_answer_corrections_v1', 'xxt_ui_theme_v1', 'xxt_auto_import_review_v1', 'xxt_exam_receipts_v1', 'xxt_exam_receipts_v2']) {
+  for (const watchedKey of ['xxt_answer_corrections_v1', 'xxt_ui_theme_v1', 'xxt_auto_import_review_v1', 'xxt_auto_import_homework_v1', 'xxt_exam_receipts_v1', 'xxt_exam_receipts_v2']) {
     GM_addValueChangeListener(watchedKey, (key, oldValue, newValue, remote) => {
       if (!remote) return;
       for (const notify of changed) {

@@ -2,6 +2,23 @@
 
 /* ==================== 主题色值变量（仅作用于插件容器，绝不污染原页面） ==================== */
 
+.questionLi button.xxt-homework-correct {
+  display: inline-flex;
+  align-items: center;
+  margin: 10px 0 0;
+  padding: 5px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 16px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: 500 13px/18px system-ui, sans-serif;
+  cursor: pointer;
+}
+.questionLi button.xxt-homework-correct:is(:hover, :focus-visible) {
+  background: #1d4ed8;
+  color: white;
+}
+
 #xxt-float,
 #xxt-answer-panel,
 #xxt-correction-review,
@@ -942,14 +959,18 @@
 }
 
 #xxt-correction-review {
+  display: block;
+  --xxt-bg: #fff;
   position: fixed;
   right: 20px;
   top: 74px;
   z-index: 2147483600;
-  width: 372px;
-  max-height: 82vh;
+  width: min(388px, calc(100vw - 40px));
+  max-height: min(82vh, calc(100dvh - 88px));
   overflow: auto;
-  background: var(--xxt-bg);
+  overscroll-behavior: contain;
+  text-align: left;
+  background: var(--xxt-bg, #fff);
   backdrop-filter: var(--xxt-blur);
   -webkit-backdrop-filter: var(--xxt-blur);
   color: var(--xxt-text);
@@ -960,6 +981,9 @@
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
+
+#xxt-correction-review[data-xxt-theme="paper"] { --xxt-bg: #fafaf7; }
+#xxt-correction-review[data-xxt-theme="dark"] { --xxt-bg: #18181b; }
 
 #xxt-correction-review button,
 #xxt-correction-review input,
@@ -980,7 +1004,13 @@
 }
 
 .xxt-review-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--xxt-bg);
   display: flex;
+  flex-wrap: wrap;
+  white-space: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1033,6 +1063,8 @@
 }
 
 .xxt-review-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 12px 14px 14px;
   display: flex;
   flex-direction: column;

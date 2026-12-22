@@ -44,7 +44,7 @@
 
 支持在**官方学习通 App** 中逐题自动识别、点选、回读核对并翻页（已针对 Android 14/15/16 做零闪烁与多级提速优化）。
 
-1. 从 **Releases** 下载并安装 `StarAnswer-Android-v0.3.13-arm64.apk`。
+1. 从 **Releases** 下载并安装 `StarAnswer-Android-v0.3.14-arm64.apk`。
 2. 打开「星答」，切到底部 **「模型」** 页：
    - 选择 17 家 API 平台之一填写 API Key 与模型并保存；或
    - 切换 **「ChatGPT 订阅」** 直接在手机上登录并读取可用模型。
@@ -82,7 +82,7 @@
 
 ### 4. 桌面端 · Chrome / Edge 扩展
 
-1. 从 **Releases** 下载 `StarAnswer-Desktop-Extension-v1.2.32.zip` 并解压（或直接使用本仓库 `desktop/extension/` 目录）。
+1. 从 **Releases** 下载 `StarAnswer-Desktop-Extension-v1.2.39.zip` 并解压（或直接使用本仓库 `desktop/extension/` 目录）。
 2. 在 Chrome / Edge 地址栏打开 `chrome://extensions` 或 `edge://extensions`，开启右上角 **开发者模式**。
 3. 点击 **「加载已解压的扩展程序」**，选择解压后的扩展目录。
 4. 点击浏览器工具栏扩展图标配置 API Key 与模型，打开学习通网页版做题页即可使用。

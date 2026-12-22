@@ -208,9 +208,18 @@
       prepareFill,
       reset: () => { previewStopEpoch++; previewSaveBlocked = false; wakeSaveWaiters(); },
       onStop: () => { previewStopEpoch++; if (isExamPreviewPage()) previewSaveBlocked = true; wakeSaveWaiters(); },
-      answerState: element => !isExamPreviewPage() ? null : previewAnswerIsSaved(element)
-        ? {answered: true, reason: '考试答案已保存'}
-        : {answered: false, reason: '尚未确认保存到考试'},
+      answerState(element) {
+        if (!isExamPreviewPage()) return null;
+        if (previewAnswerIsSaved(element)) return {answered:true,reason:'考试答案已保存'};
+        // Preserve an earlier unconfirmed selection. Never toggle it, retry it
+        // as a blank, or treat it as saved. A new save failure still halts.
+        const wrapper=element.closest('div[id^="sigleQuestionDiv_"]');
+        if (wrapper && (wrapper.classList.contains('_unsavedstate') ||
+            wrapper.querySelector('.check_answer,.check_answer_dx,.answerBg.cur,.answerBg.checked,.answerBg.selected,.answerBg [aria-checked="true"],.answerBg[aria-checked="true"]'))) {
+          return {answered:false,protected:true,reason:'已有作答，尚无保存确认，保留原选项并跳过，请单独核对'};
+        }
+        return {answered:false,reason:'尚未确认保存到考试'};
+      },
       autoFillAnswer, auditChoice, clickOption: clickPreviewOption
     };
   };

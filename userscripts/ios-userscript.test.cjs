@@ -46,7 +46,11 @@ function createDom(url, html) {
 async function runTests() {
   // 1. Metadata & isolation static assertions
   assert.match(scriptSource, /^\/\/ @name\s+星答 · 学习通助手（iOS Safari 独立版）/m);
+  assert.match(scriptSource, /^\/\/ @version\s+1\.2\.39\.1$/m);
+  assert.match(scriptSource, /^\/\/ @desktop-base\s+1\.2\.39$/m);
   assert.match(scriptSource, /^\/\/ @match\s+https:\/\/i\.chaoxing\.com\/\*/m);
+  assert.match(scriptSource, /^\/\/ @match\s+https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/dowork\*/m);
+  assert.match(scriptSource, /^\/\/ @match\s+https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/view\*/m);
   assert.match(scriptSource, /^\/\/ @grant\s+GM\.getValue/m);
   assert.match(scriptSource, /^\/\/ @grant\s+GM\.xmlHttpRequest/m);
   assert.ok(!scriptSource.includes('127.0.0.1:17361'), 'iOS script must not depend on 127.0.0.1:17361');
@@ -313,7 +317,153 @@ async function runTests() {
     console.log('[PASS] 5. Security: non-HTTPS / localhost API URLs rejected');
   }
 
-  console.log('\nALL iOS SAFARI USERSCRIPT TESTS PASSED (5/5)!');
+  // 6. Homework review page (/mooc-ans/mooc2/work/view): per-question button & separate auto-import key
+  {
+    const dom = createDom(
+      'https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/view?courseId=10',
+      `<!doctype html><html><body>
+        <div class="questionLi" id="question101">
+          <h3 class="mark_name">1. <span class="colorShallow">(单选题)</span><div class="qtContent">水的化学式是？</div></h3>
+          <ul class="mark_letter colorDeep">
+            <li>A. CO2</li>
+            <li>B. H2O</li>
+            <li>C. O2</li>
+          </ul>
+          <div class="mark_answer">
+            <div class="mark_key clearfix">
+              <span class="colorDeep marginRight40 fl"><i class="fontWeight">我的答案：</i><span class="stuAnswerContent">A</span></span>
+              <span class="colorGreen marginRight40 fl"><i class="fontWeight">正确答案：</i><span class="rightAnswerContent">B</span></span>
+            </div>
+          </div>
+        </div>
+      </body></html>`
+    );
+    const { window } = dom;
+    const store = new Map([
+      ['xxt_auto_import_review_v1', true],
+      ['settings', {
+        provider: 'api',
+        apiPlatform: 'deepseek',
+        apiProtocol: 'chat',
+        apiKey: 'sk-synthetic-review-key',
+        model: 'deepseek-chat',
+        baseUrl: 'https://api.deepseek.com/v1'
+      }]
+    ]);
+    const watchedKeys = new Set();
+    window.GM_getValue = k => store.get(k);
+    window.GM_setValue = (k, v) => { store.set(k, v); };
+    window.GM_addValueChangeListener = k => { watchedKeys.add(k); };
+    window.GM_addStyle = () => {};
+    window.GM_registerMenuCommand = () => {};
+    window.GM_xmlhttpRequest = () => { throw new Error('Review page should not call remote API'); };
+
+    window.eval(scriptSource);
+    await delay(100);
+
+    assert.ok(watchedKeys.has('xxt_auto_import_homework_v1'), 'iOS script should watch xxt_auto_import_homework_v1');
+    const hwBtn = window.document.querySelector('#question101 button.xxt-homework-correct');
+    assert.ok(hwBtn, 'Homework review page should mount per-question 纠正答案 button');
+    assert.equal(window.document.getElementById('xxt-review-auto').checked, false, 'Homework auto-import must stay independent from exam auto-import');
+    hwBtn.click();
+    await delay(40);
+    assert.equal(window.document.getElementById('xxt-correction-review').hidden, false);
+    window.document.getElementById('xxt-review-import').click();
+    await delay(80);
+    const savedRecords = store.get('xxt_answer_corrections_v1') || [];
+    assert.equal(savedRecords.length, 1);
+    assert.deepEqual([...savedRecords[0].value.texts], ['H2O']);
+    dom.window.close();
+    console.log('[PASS] 6. Homework review page (/work/view) per-question button & isolated auto-import verified');
+  }
+
+  // 7. Homework dowork page on mooc1-api: ordinary solve ignores hidden grade marks; explicit redo uses visible published choice
+  {
+    const dom = createDom(
+      'https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork?courseId=10',
+      `<!doctype html><html><body>
+        <a id="answerSheet201" class="active">1</a>
+        <a id="answerSheet202">2</a>
+        <div class="questionLi" id="question201">
+          <h3 class="mark_name">1. <span class="colorShallow">(单选题)</span>太阳从哪边升起？</h3>
+          <div class="answerBg"><span class="num_option check_answer" data="A">A</span><div class="answer_p">西边</div></div>
+          <div class="answerBg"><span class="num_option" data="B">B</span><div class="answer_p">东边</div></div>
+          <div class="mark_answer">
+            <span class="marking_cuo"></span>
+            <div class="mark_key"><span><i>正确答案：</i>B</span></div>
+          </div>
+        </div>
+        <div class="questionLi" id="question202">
+          <h3 class="mark_name">2. <span class="colorShallow">(单选题)</span>1 + 1 等于几？</h3>
+          <div class="answerBg"><span class="num_option" data="A">A</span><div class="answer_p">1</div></div>
+          <div class="answerBg"><span class="num_option" data="B">B</span><div class="answer_p">2</div></div>
+          <div class="mark_answer" style="display:none"><span class="marking_dui"></span></div>
+        </div>
+      </body></html>`
+    );
+    const { window } = dom;
+    for (const qId of ['201', '202']) {
+      const qEl = window.document.getElementById('question' + qId);
+      const card = window.document.getElementById('answerSheet' + qId);
+      qEl.querySelectorAll('.answerBg').forEach(opt => {
+        opt.addEventListener('click', () => {
+          qEl.querySelectorAll('.num_option').forEach(n => n.classList.remove('check_answer'));
+          opt.querySelector('.num_option').classList.add('check_answer');
+          card.classList.add('active');
+        });
+      });
+    }
+
+    const store = new Map([
+      ['settings', {
+        provider: 'api',
+        apiPlatform: 'deepseek',
+        apiProtocol: 'chat',
+        apiKey: 'sk-synthetic-redo-key',
+        model: 'deepseek-chat',
+        baseUrl: 'https://api.deepseek.com/v1',
+        fastMode: true
+      }]
+    ]);
+    let apiCalls = 0;
+    window.GM_getValue = k => store.get(k);
+    window.GM_setValue = (k, v) => { store.set(k, v); };
+    window.GM_addStyle = () => {};
+    window.GM_addElement = (tag, attrs) => { const el = window.document.createElement(tag); Object.assign(el, attrs); window.document.head.appendChild(el); return el; };
+    window.GM_registerMenuCommand = () => {};
+    window.GM_xmlhttpRequest = opts => {
+      apiCalls++;
+      const bytes = new TextEncoder().encode(JSON.stringify({
+        choices: [{ finish_reason: 'stop', message: { content: '{"answer":"B"}' } }]
+      }));
+      opts.onload({ status: 200, finalUrl: opts.url, responseHeaders: 'content-type: application/json\r\n', response: bytes.buffer });
+      return { abort() {} };
+    };
+
+    window.eval(scriptSource);
+    await delay(100);
+
+    const redoBtn = window.document.getElementById('xxt-float-redo');
+    assert.ok(redoBtn && !redoBtn.hidden, 'Redo button should show for visible wrong question');
+    assert.equal(redoBtn.textContent, '重做错题（1）');
+
+    // Explicit redo fixes Q1 from published choice B without touching Q2 or calling API
+    redoBtn.click();
+    await delay(300);
+    assert.equal(apiCalls, 0, 'Explicit redo with published choice should not call remote API');
+    assert.equal(window.document.querySelector('#question201 .num_option.check_answer')?.getAttribute('data'), 'B');
+    assert.equal(window.document.querySelector('#question202 .num_option.check_answer'), null);
+
+    // Ordinary one-click ignores hidden marking_dui on Q2 and fills Q2 via API
+    window.document.getElementById('xxt-float-oneclick').click();
+    await delay(400);
+    assert.equal(apiCalls, 1, 'Ordinary one-click must solve Q2 despite hidden marking_dui');
+    assert.equal(window.document.querySelector('#question202 .num_option.check_answer')?.getAttribute('data'), 'B');
+    dom.window.close();
+    console.log('[PASS] 7. Homework redo & ordinary one-click separation on mooc1-api verified');
+  }
+
+  console.log('\nALL iOS SAFARI USERSCRIPT TESTS PASSED (7/7)!');
   process.exit(0);
 }
 

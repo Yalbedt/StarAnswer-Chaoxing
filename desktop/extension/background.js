@@ -50,6 +50,7 @@ async function correctedAnswer(question, settings) {
 }
 function synchronizeWorkerCache(records, settings) {
   const context=corrections.scope(settings);
+  records=corrections.indexed(records);
   for(const [cacheKey,result] of answerCache) {
     try {
       const [type,title,options,blankCount,namespace,imageKey]=JSON.parse(cacheKey);
@@ -819,7 +820,8 @@ async function solveBatchQuestions(settings, questions, context) {
   }
   const namespace = apiProviders ? apiProviders.cacheNamespace(settings) : (subscription?`chatgpt:${settings.chatgptAccountId}:${settings.chatgptModel}`:'');
   const keys = new Map(questions.map(q => [q.id, getCacheKey(q.title,q.options,q.type,q.blankCount || 0,namespace,q.imageKey || '')]));
-  const initialCorrections = await readCorrections(corrections?.scope(settings));
+  // getSettings just read the active scope. Re-read after the model returns.
+  const initialCorrections = corrections?.indexed(settings.correctionRecords);
   const cached = questions.map(q => {
     const fixed = corrections?.lookup(initialCorrections,q,corrections.scope(settings));
     if (fixed) return {id:q.id,...fixed};
@@ -845,7 +847,7 @@ async function solveBatchQuestions(settings, questions, context) {
     : await requestPlatformText(settings,instructions,textInput,context,pictures,
       pending.some(q=>q.type==='判断题') ? batchResponseSchema : undefined);
   checkCancelled(context);
-  const latestCorrections = await readCorrections(corrections?.scope(settings));
+  const latestCorrections = corrections?.indexed(await readCorrections(corrections.scope(settings)));
   checkCancelled(context);
   const results = parseBatchAnswers(text,pending).map(result => {
     const q = pending.find(q => q.id === result.id);
@@ -909,7 +911,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if(message.action==='prepareImages'){
-    let context;try{if(!/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com\//.test(sender.url||sender.tab?.url||''))throw Error('请从学习通题目页读取原图。');context=createSolveContext(message,sender);}catch(error){sendResponse({error:error.message});return;}
+    let context;
+    try {
+      const url=sender.url || sender.tab?.url || '';
+      if (!/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com\//.test(url) &&
+          !/^https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/dowork(?:[?#]|$)/.test(url))
+        throw Error('请从学习通题目页读取原图。');
+      context=createSolveContext(message,sender);
+    } catch(error) {sendResponse({error:error.message});return;}
     prepareQuestionImages(message,context).then(sendResponse).catch(error=>sendResponse({error:error.message})).finally(()=>{if(context)pendingSolves.delete(context.key);});return true;
   }
 
@@ -947,8 +956,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       checkCancelled(context);
       if (message.action==='suggestReviewAnswer') {
         const page=new URL(sender.url || '');
-        if(page.protocol!=='https:' || !/^mooc1(?:-[12])?\.chaoxing\.com$/.test(page.hostname) ||
-            page.pathname!=='/exam-ans/exam/test/reVersionPaperMarkContentNew') throw Error('请从已交卷的试卷详情复核。');
+        const homeworkReview=page.pathname==='/mooc-ans/mooc2/work/view';
+        const allowedHost=/^https:\/\/mooc1(?:-[12])?\.chaoxing\.com$/.test(page.origin) ||
+          (homeworkReview && page.origin==='https://mooc1-api.chaoxing.com');
+        if (!allowedHost || (!homeworkReview && page.pathname!=='/exam-ans/exam/test/reVersionPaperMarkContentNew'))
+          throw Error('请从已提交的试卷或作业详情复核。');
         const q=message.question, scope=corrections.scope(settings);
         if(!['单选题','多选题'].includes(q?.type) || !Array.isArray(q.options) || q.options.length>26) throw Error('仅支持已识别完整的选择题。');
         const original=corrections.create(q,message.submitted,scope);
@@ -973,7 +985,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if(!sender.url?.startsWith(chrome.runtime.getURL('popup/'))) throw new Error('请从扩展设置页测试连接。');
         return solveQuestion(message.title,message.options,message.type,message.blankCount,context,settings,message.vision || []);
       }
-      const fixed = await correctedAnswer(message,settings);
+      const fixed = corrections?.lookup(settings.correctionRecords,message,corrections.scope(settings));
       checkCancelled(context);
       if (fixed?.rejectedChoices?.length && message.tryAlternative === true) {
         const title=message.title+'\n请独立解题。以下每组为已扣分的完整选项组合，请排除这些组合：'+JSON.stringify(fixed.rejectedChoices);

@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // 动态显示扩展真实版本号
   const verEl = $('appVersion');
-  if (verEl) verEl.textContent = 'v' + (globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.32');
+  if (verEl) verEl.textContent = 'v' + (globalThis.chrome?.runtime?.getManifest?.()?.version || '1.2.39');
 
   // 四套同步主题管理
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
