@@ -107,6 +107,33 @@ public class SequentialPacingTest {
         assertTrue(page.expired(1100, SequentialPacing.NEXT_POLL_MAX_ATTEMPTS));
     }
 
+    @Test public void onlyUnthrottledWindowCapturesUseTheFastInterval(){
+        assertEquals(220,SequentialPacing.optionScreenshotDelay(1200,1000,true,false));
+        assertEquals(0,SequentialPacing.optionScreenshotDelay(1420,1000,true,false));
+        assertEquals(850,SequentialPacing.optionScreenshotDelay(1200,1000,true,true));
+        assertEquals(850,SequentialPacing.optionScreenshotDelay(1200,1000,false,false));
+    }
+    @Test public void unknownVisualStateFallsBackToDisplayWithoutUnlimitedRetries(){
+        assertFalse(SequentialPacing.optionWindowCapture(33,0));
+        assertTrue(SequentialPacing.optionWindowCapture(35,0));
+        assertTrue(SequentialPacing.optionWindowCapture(36,1));
+        assertFalse(SequentialPacing.optionWindowCapture(37,2));
+        assertEquals(2,SequentialPacing.MAX_STYLE_RETRIES);
+    }
+    @Test public void repeatedOldScreenshotsDoNotEndANativePageTransition() {
+        SequentialPacing.PageWait page = new SequentialPacing.PageWait(0);
+        page.ocrFailure("选项未完整识别", 3000);
+        assertTrue(page.waitForNative(3100));
+        assertFalse(page.waitForNative(4200));
+        page.ocrFailure("选项未完整识别", 4300);
+        page.ocrFailure("选项未完整识别", 5800);
+        assertTrue(page.waitForNative(7100));
+        assertFalse(page.expired(7100, 31));
+        assertTrue(page.expired(12000, 55));
+        page.observed();
+        assertFalse(page.waitForNative(7600));
+    }
+
     @Test public void plannedClicksBatchesMultiChoiceAndKeepsSingleChoiceSingular() {
         assertEquals(Arrays.asList(0, 2, 3), SequentialPacing.plannedClicks(
                 "多选题", Arrays.asList(false, false, false, false), "ACD"));

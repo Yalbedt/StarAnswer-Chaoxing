@@ -46,8 +46,10 @@ function createDom(url, html) {
 async function runTests() {
   // 1. Metadata & isolation static assertions
   assert.match(scriptSource, /^\/\/ @name\s+星答 · 学习通助手（iOS Safari 独立版）/m);
-  assert.match(scriptSource, /^\/\/ @version\s+1\.2\.39\.1$/m);
-  assert.match(scriptSource, /^\/\/ @desktop-base\s+1\.2\.39$/m);
+  assert.match(scriptSource, /^\/\/ @version\s+1\.2\.40\.3$/m);
+  assert.match(scriptSource, /^\/\/ @grant\s+GM\.registerMenuCommand$/m);
+  assert.match(scriptSource, /^\/\/ @grant\s+GM_registerMenuCommand$/m);
+  assert.match(scriptSource, /^\/\/ @desktop-base\s+1\.2\.40$/m);
   assert.match(scriptSource, /^\/\/ @match\s+https:\/\/i\.chaoxing\.com\/\*/m);
   assert.match(scriptSource, /^\/\/ @match\s+https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/dowork\*/m);
   assert.match(scriptSource, /^\/\/ @match\s+https:\/\/mooc1-api\.chaoxing\.com\/mooc-ans\/mooc2\/work\/view\*/m);
@@ -137,6 +139,22 @@ async function runTests() {
     assert.equal(sr.querySelector('.ios-modal-surface').getAttribute('data-xxt-theme'), 'paper');
     assert.equal(store.get('xxt_ui_theme_v1'), 'paper');
 
+    const originalSettings = JSON.stringify(store.get('settings'));
+    const set = window.GM.setValue;
+    for (const failure of ['throw','noop']) {
+      window.GM.setValue = async (key,value) => {
+        if (key !== 'settings') return set(key,value);
+        if (failure === 'throw') throw Error('sensitive info ' + value.apiKey);
+      };
+      sr.getElementById('apiKey').value='sk-private-failure-'+failure;
+      sr.getElementById('save').click();
+      await delay(50);
+      assert.match(sr.getElementById('status').textContent,/私有存储/);
+      assert.doesNotMatch(sr.getElementById('status').textContent,/sk-private-failure/);
+      assert.equal(window.localStorage.getItem('xxt_ios_gm_settings'),null);
+      assert.equal(JSON.stringify(store.get('settings')),originalSettings);
+    }
+    window.GM.setValue = set;
     sr.getElementById('iosCloseSettings').click();
     await delay(30);
     assert.equal(sr.querySelector('.ios-backdrop').hidden, true);
@@ -463,7 +481,139 @@ async function runTests() {
     console.log('[PASS] 7. Homework redo & ordinary one-click separation on mooc1-api verified');
   }
 
-  console.log('\nALL iOS SAFARI USERSCRIPT TESTS PASSED (7/7)!');
+  // Menu support varies by manager. Check the entry point, not only its metadata.
+  for (const mode of ['modern','legacy','both','legacy-throws','legacy-rejects','unsupported','unmatched']) {
+    const dom = createDom(mode==='unmatched' ? 'https://example.invalid/' : 'https://i.chaoxing.com/base',
+      '<!doctype html><html><body></body></html>');
+    const {window} = dom;
+    const {document} = window;
+    const registered = [];
+    const shadows = new Map();
+    const attach = window.Element.prototype.attachShadow;
+    window.Element.prototype.attachShadow = function(init) {
+      const shadow = attach.call(this,init);
+      shadows.set(this,shadow);
+      return shadow;
+    };
+    window.GM = {getValue:async key=>key==='xxt_ios_guide_seen_v1' ? true : undefined};
+    if (!['legacy','unsupported'].includes(mode)) {
+      window.GM.registerMenuCommand = async function(label,open) {
+        assert.equal(this,window.GM);
+        registered.push({label,open});
+      };
+    }
+    if (mode==='legacy' || mode==='both') window.GM_registerMenuCommand=(label,open)=>registered.push({label,open});
+    if (mode==='legacy-throws') window.GM_registerMenuCommand=()=>{throw Error('unsupported');};
+    if (mode==='legacy-rejects') window.GM_registerMenuCommand=async()=>{throw Error('unsupported');};
+    try {
+      window.eval(scriptSource);
+      await delay(25);
+      const portal = document.querySelector('[data-xxt-ios-portal-launcher]');
+      assert.equal(document.querySelector('[data-xxt-ios-settings]'),null,mode);
+      if (mode==='unmatched') {
+        assert.equal(registered.length,0);
+        assert.equal(portal,null);
+        continue;
+      }
+      assert.ok(portal,mode);
+      if (mode==='unsupported') {
+        assert.equal(registered.length,0);
+        shadows.get(portal).querySelector('button').click();
+      } else {
+        assert.equal(registered.length,1,mode);
+        assert.equal(registered[0].label,'星答 iOS 设置与使用说明');
+        registered[0].open();
+      }
+      await delay(20);
+      const host = document.querySelector('[data-xxt-ios-settings]');
+      assert.ok(host,mode);
+      assert.equal(shadows.get(host).querySelector('.ios-backdrop').hidden,false);
+      assert.equal(document.querySelectorAll('[data-xxt-ios-settings]').length,1);
+    } finally {window.close();}
+  }
+  console.log('[PASS] 8. Menu registration, manager fallbacks and supported domains');
+
+  // Exercise the generated iOS code through the actual settings controls.
+  {
+    const dom = createDom('https://i.chaoxing.com/base','<html><body></body></html>');
+    const {window:w} = dom;
+    const attach=w.Element.prototype.attachShadow;
+    let ui;
+    w.Element.prototype.attachShadow=function(init){
+      const sr=attach.call(this,init);
+      if(this.hasAttribute('data-xxt-ios-settings'))ui=sr;
+      return sr;
+    };
+    const fake='synthetic-list-only';
+    const payload={models:[
+      {name:'models/gemini-test',supportedGenerationMethods:['generateContent']},
+      {name:'models/vector',supportedGenerationMethods:['embedContent']},
+      {name:'models/gemini-test'}
+    ]};
+    let send, aborts=0;
+    const calls=[];
+    w.GM_getValue=()=>undefined;
+    w.GM_setValue=()=>{};
+    w.GM_xmlhttpRequest=opts=>{calls.push(opts);return send(opts);};
+    const timer=w.setTimeout.bind(w);
+    w.setTimeout=(fn,ms,...args)=>timer(fn,ms===15000?80:ms,...args);
+    try {
+      w.eval(scriptSource);
+      await delay(55);
+      const el=id=>ui.getElementById(id);
+      const platform=id=>{el('apiPlatform').value=id;el('apiPlatform').dispatchEvent(new w.Event('change'));};
+      platform('gemini');
+      el('apiKey').value=fake;
+      const click=async handler=>{send=handler;el('loadApiModels').click();await delay(35);};
+      const ids=()=>Array.from(el('modelPreset').options,o=>o.value).filter(Boolean);
+      await click(async opts=>({status:200,finalUrl:opts.url,response:payload}));
+      assert.deepEqual(ids(),['gemini-test'],'a promise with no onload callback must complete');
+      assert.equal(el('loadApiModels').disabled,false);
+      assert.equal(calls[0].headers['x-goog-api-key'],fake);
+      assert.equal(calls[0].url,'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100');
+      assert.equal(calls[0].method,'GET');
+      assert.equal(calls[0].responseType,'text');
+      assert.ok(!Object.hasOwn(calls[0],'data'));
+      assert.match(el('iosModelsStatus').textContent,/1 个模型/);
+      await click(opts=>opts.onload({status:200,responseText:JSON.stringify(payload),response:{},responseHeaders:{'Content-Type':'application/json'}}));
+      assert.deepEqual(ids(),['gemini-test']);
+      assert.match(el('iosModelsStatus').textContent,/1 个模型/);
+      await click(opts=>{opts.onload({status:200,response:JSON.stringify(payload)});return Promise.reject(Error(fake));});
+      assert.match(el('iosModelsStatus').textContent,/1 个模型/);
+      await click(async()=>({status:403,response:{error:{message:fake}}}));
+      assert.match(el('iosModelsStatus').textContent,/403/);
+      assert.ok(!el('iosModelsStatus').textContent.includes(fake));
+      await click(async()=>({status:400,response:{error:{message:'User location is not supported for the API use.'}}}));
+      assert.match(el('iosModelsStatus').textContent,/地区/);
+      await click(async()=>({status:200,response:'<html>error</html>'}));
+      assert.match(el('iosModelsStatus').textContent,/JSON/);
+      await click(async()=>{throw Error(fake);});
+      assert.match(el('iosModelsStatus').textContent,/权限/);
+      assert.ok(!el('iosModelsStatus').textContent.includes(fake));
+      await click(opts=>opts.onload({status:200,response:payload,finalUrl:'https://example.invalid/foo'}));
+      assert.match(el('iosModelsStatus').textContent,/跳转/);
+      await click(()=>({abort(){aborts++;}}));
+      await delay(100);
+      assert.match(el('iosModelsStatus').textContent,/超时/);
+      assert.equal(el('loadApiModels').disabled,false);
+      assert.equal(aborts,1);
+      const late=calls.at(-1);
+      await click(opts=>opts.onload({status:200,response:{models:[{name:'models/fresh'}]}}));
+      late.onload({status:200,response:payload});
+      await delay(10);
+      assert.deepEqual(ids(),['fresh']);
+      await click(()=>({abort(){aborts++;}}));
+      const old=calls.at(-1);
+      platform('deepseek');
+      old.onload({status:200,response:payload});
+      await delay(15);
+      assert.ok(!ids().includes('gemini-test'));
+      assert.equal(el('loadApiModels').disabled,false);
+      assert.equal(aborts,2);
+    } finally { w.close(); }
+    console.log('[PASS] 9. Stay + Gemini list, timeout, redaction and stale results');
+  }
+  console.log('\nALL iOS SAFARI USERSCRIPT TESTS PASSED (9/9)!');
   process.exit(0);
 }
 

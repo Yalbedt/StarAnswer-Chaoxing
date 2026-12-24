@@ -26,10 +26,45 @@ public final class ChoiceVisualState {
         return circleAt(pixels,width,height,0,0,size);
     }
     static Boolean classifyMarker(int[] pixels, int width, int height, int left, int top, int w, int h) {
+        if(width<=0||height<=0||pixels.length!=width*height||left<0||top<0||w<=0||h<=0
+                ||w>width-left||h>height-top)return null;
+        // The native marker can be a small rectangle inside a tall, wrapped choice.
+        // Require both horizontal rules and the letter to agree on the same style.
+        if(width>=100&&height>=45&&left+w<=width/4&&w>=6&&h>=10){
+            Boolean outline=anchoredOutline(pixels,width,height,left,top,w,h);
+            if(outline!=null)return outline;
+        }
         // WebView rounds opposite edges independently, even for a circular marker.
         int size = Math.min(w, h);
         if (Math.abs(w - h) > size / 10) return null;
         return circleAt(pixels, width, height, left + (w - size) / 2, top + (h - size) / 2, size);
+    }
+    private static Boolean anchoredOutline(int[] pixels,int width,int height,int left,int top,int w,int h){
+        int blueInk=0,darkInk=0,paper=0;
+        for(int y=top;y<top+h;y++)for(int x=left;x<left+w;x++){
+            int p=pixels[y*width+x];
+            if(blue(p))blueInk++;
+            else if(dark(p))darkInk++;
+            else if(((p>>16)&255)>235&&((p>>8)&255)>235&&(p&255)>235)paper++;
+        }
+        boolean chosen=blueInk>=8&&darkInk==0;
+        if(!chosen&&(blueInk!=0||darkInk<8||paper<w*h/2))return null;
+        int depth=Math.min(12,Math.max(8,h/5));
+        for(int edge=0;edge<2;edge++){
+            boolean matched=false;
+            for(int offset=0;offset<depth;offset++){
+                int y=edge==0?offset:height-1-offset;
+                int good=0;
+                for(int x=width/8;x<width-width/8;x++){
+                    int pixel=pixels[y*width+x];
+                    if(!chosen&&blue(pixel))return null;
+                    if(chosen?blue(pixel):gray(pixel))good++;
+                }
+                if(good>=width*0.60)matched=true;
+            }
+            if(!matched)return null;
+        }
+        return chosen;
     }
     static Boolean circleAt(int[] pixels,int width,int height,int left,int top,int size){
         if(size<40 || left<0 || top<0 || size>width-left || size>height-top || pixels.length!=width*height)return null;

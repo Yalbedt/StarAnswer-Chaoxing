@@ -65,7 +65,17 @@ async function createBridge({port=PORT,vault=new WindowsVault(path.join(__dirnam
           for(const job of jobs.values())if(job.accountId===request.accountId && job.state==='pending')job.controller.abort();
           result=await client.logout(request.accountId);
         }else if(request.action==='solveStart'){
-          if(jobs.size>=100)throw new PlanError('busy','请求较多，请稍后重试。',429);
+          // Only running tasks consume concurrency. Retain a bounded history for
+          // repeated polls, without dropping a result before its first delivery.
+          let running=0;
+          for(const job of jobs.values()) if(job.state==='pending') running++;
+          if(running>=100)throw new PlanError('busy','请求较多，请稍后重试。',429);
+          if(jobs.size>=200) {
+            for(const [key,job] of jobs) {
+              if(job.delivered || job.state==='cancelled') { jobs.delete(key); break; }
+            }
+            if(jobs.size>=200)throw new PlanError('busy','等待领取的结果过多，请稍后重试。',429);
+          }
           const id=crypto.randomUUID(),controller=new AbortController();
           const job={owner:identity,accountId:request.accountId,state:'pending',created:Date.now(),controller};jobs.set(id,job);
           client.infer({...request,signal:controller.signal}).then(text=>{if(job.state!=='pending')return;job.state='done';job.text=text;},error=>{if(job.state!=='pending')return;job.state='failed';job.error=error instanceof PlanError?error.message:'请求中断或网络不可用，请稍后重试。';job.code=error instanceof PlanError?error.code:'request_failed';});result={jobId:id};
@@ -75,6 +85,7 @@ async function createBridge({port=PORT,vault=new WindowsVault(path.join(__dirnam
           result={state:job.state};
         }else if(request.action==='solvePoll'){
           const job=jobs.get(request.jobId);if(!job || job.owner!==identity)throw new PlanError('job_missing','请求已过期，请重试。',404);
+          if(job.state!=='pending') job.delivered=true;
           result={state:job.state,...(job.state==='done'?{text:job.text}:{}),...(job.state==='failed'?{error:job.error,code:job.code}:{})};
         }else throw new PlanError('action_unknown','不支持的操作。');
       }

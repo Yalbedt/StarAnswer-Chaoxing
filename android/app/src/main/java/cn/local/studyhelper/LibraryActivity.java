@@ -17,7 +17,7 @@ import java.util.*;
 
 /** Local answer management. Document exchange contains answer records, never settings or credentials. */
 public final class LibraryActivity extends Activity {
-    private static final int IMPORT_FILE = 81, EXPORT_FILE = 82, MAX_FILE_BYTES = 4000000;
+    private static final int IMPORT_FILE = 81, EXPORT_FILE = 82, MAX_FILE_BYTES = CorrectionLibrary.MAX_BYTES;
     private static final String[] FILTER_IDS = {"all", "model", "manual", "platform", "wrong"};
     private static final String[] FILTER_LABELS = {"全部答案", "模型缓存", "人工纠正", "公布答案", "公布答案不一致 / 未答"};
 
@@ -470,13 +470,15 @@ public final class LibraryActivity extends Activity {
             pendingExport = null;
             background("正在保存题库文件…", () -> {
                 String json = prepared == null ? library.exportJson() : prepared;
+                byte[] exportBytes = json.getBytes(StandardCharsets.UTF_8);
                 try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
                     if (out == null) throw new IOException("文件无法保存。");
-                    out.write(json.getBytes(StandardCharsets.UTF_8));
+                    out.write(exportBytes);
                 }
-                return true;
+                return exportBytes.length;
             }, saved -> {
-                status.setText("题库已导出；不含账号、Key、登录凭据或应用设置。");
+                status.setText(saved > MAX_FILE_BYTES ? "题库已导出，文件超过 4 MB 的导入上限，请保留本机数据。" :
+                        "题库已导出，不含账号、Key、登录凭据或应用设置。");
                 Toast.makeText(this, "题库文件已保存。", Toast.LENGTH_LONG).show();
             });
         }
@@ -488,7 +490,7 @@ public final class LibraryActivity extends Activity {
                     throw new Exception("请选择由助手导出的题库 JSON 文件。");
                 }
                 int count = value.getJSONArray("records").length();
-                if (count < 1 || count > 1000) throw new Exception("一次可导入 1 至 1000 条答案。");
+                if (count < 1 || count > CorrectionLibrary.MAX_IMPORT) throw new Exception("一次可导入 1 至 " + CorrectionLibrary.MAX_IMPORT + " 条答案。");
                 return new ImportPreview(json, count);
             }, preview -> UiKit.dialog(this, palette)
                     .setTitle("导入 " + preview.count + " 条答案记录")

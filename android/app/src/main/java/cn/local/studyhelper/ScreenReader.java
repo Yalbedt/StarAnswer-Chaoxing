@@ -26,14 +26,14 @@ public final class ScreenReader {
         private Frame(Question q,Question source,List<AccessibilityNodeInfo> nodes,List<QuestionParser.Line> lines,OcrRows rows){this(q,source,nodes,lines,rows,Collections.emptyList());}
         private Frame(Question q,Question source,List<AccessibilityNodeInfo> nodes,List<QuestionParser.Line> lines,OcrRows rows,List<AccessibilityNodeInfo> targets){question=q;sourceQuestion=source;this.nodes=nodes;this.lines=lines;ocrRows=rows;visualOptions=Collections.unmodifiableList(new ArrayList<>(targets));}
         public Frame decoded(Question q){return new Frame(q,sourceQuestion,nodes,lines,ocrRows,visualOptions);}
-        Rect optionMarker(int index) {
+        Rect optionMarker(int index,AccessibilityNodeInfo liveRow) {
             Rect bounds = new Rect();
             if (ocrRows != null) {
                 ocrRows.letters.get(index).getBoundsInScreen(bounds);
                 return bounds;
             }
-            if (visualOptions.isEmpty()) return null;
-            AccessibilityNodeInfo row = visualOptions.get(index);
+            if (visualOptions.isEmpty() && liveRow==null) return null;
+            AccessibilityNodeInfo row = visualOptions.isEmpty()?liveRow:visualOptions.get(index);
             String expected = String.valueOf((char) ('A' + index));
             for (AccessibilityNodeInfo node : nodes) {
                 if (expected.equals(optionLabel(node)) && (row.equals(node) || nativeAncestor(row, node))) {
@@ -58,7 +58,17 @@ public final class ScreenReader {
     }
     private static Frame logicalFrame(AccessibilityNodeInfo group) throws Exception {
         List<AccessibilityNodeInfo> nodes=new ArrayList<>();allNodes(group,nodes,new int[]{700},0);List<QuestionParser.Line> lines=new ArrayList<>();int y=0;
-        for(AccessibilityNodeInfo node:nodes){CharSequence value=node.getText();if(value==null||value.length()==0)value=node.getContentDescription();String text=value==null?"":value.toString().trim();if(!text.isEmpty()||node.isEditable()){lines.add(new QuestionParser.Line(text,0,y,1000,y+40,node.isEditable()));y+=50;}}
+        Set<AccessibilityNodeInfo> consumed=new HashSet<>();
+        for(AccessibilityNodeInfo node:nodes){
+            if(consumed.contains(node))continue;
+            String text=nodeText(node);
+            if(text.isEmpty()&&!node.isEditable())continue;
+            if(QuestionParser.optionLetter(text)!=null&&QuestionParser.optionBody(text).isEmpty()){
+                String body=inlineBody(node,consumed);
+                if(body!=null)text=QuestionParser.optionLetter(text)+". "+body;
+            }
+            lines.add(new QuestionParser.Line(text,0,y,1000,y+40,node.isEditable()));y+=50;
+        }
         Question question=QuestionParser.parse(lines);List<String> marks=new ArrayList<>();labels(group,marks,new int[]{700},0);
         if(question.choice()&&!marks.isEmpty()){if(marks.size()!=question.options.size())throw new IncompleteQuestion();for(int i=0;i<marks.size();i++)if(!marks.get(i).equals(String.valueOf((char)('A'+i))))throw new IncompleteQuestion();}
         if(question.choice()&&marks.isEmpty()&&!"判断题".equals(question.type))throw new IncompleteQuestion();
@@ -135,9 +145,34 @@ public final class ScreenReader {
             List<String> marks=new ArrayList<>();labels(entry.group,marks,new int[]{700},0);
             if(marks.isEmpty()){if(!"判断题".equals(question.type)||question.options.size()!=2)throw new IncompleteQuestion();}
             else{if(marks.size()!=question.options.size())throw new IncompleteQuestion();for(int i=0;i<marks.size();i++)if(!marks.get(i).equals(String.valueOf((char)('A'+i))))throw new IncompleteQuestion();}
-            if(new HashSet<>(question.options).size()!=question.options.size())throw new Exception("选项文字重复，无法可靠定位，请人工核对。");
+            if(question.repeatedOptions())return bindLabeledRows(frame,root.getWindowId());
         }
         return frame;
+    }
+    // Equal text in two choices is not a unique target. Rebuild exact ordered row
+    // bindings on each fresh read and reuse the existing label-checked click path.
+    private static Frame bindLabeledRows(Frame frame,int windowId) throws Exception {
+        Question q=frame.sourceQuestion;
+        List<AccessibilityNodeInfo> targets=new ArrayList<>();
+        int bottom=-1;
+        for(AccessibilityNodeInfo marker:frame.nodes){
+            if(optionLabel(marker)==null)continue;
+            AccessibilityNodeInfo row=marker.getParent();
+            if(row==null||row.getWindowId()!=windowId||!frame.nodes.contains(row)
+                    ||!row.isEnabled()||row.getChildCount()!=2||!marker.equals(row.getChild(0))
+                    ||targets.contains(row))throw new IncompleteQuestion();
+            AccessibilityNodeInfo body=row.getChild(1);
+            if(body==null||body.isEditable()||body.getWindowId()!=windowId||!frame.nodes.contains(body))throw new IncompleteQuestion();
+            String text=body.getChildCount()==0?nodeText(body):inlineBody(marker,null);
+            Rect box=new Rect(),letter=new Rect(),value=new Rect();
+            row.getBoundsInScreen(box);marker.getBoundsInScreen(letter);body.getBoundsInScreen(value);
+            if(letter.isEmpty()||value.isEmpty()||!box.contains(letter)||!box.contains(value)
+                    ||box.top<bottom||letter.right>value.left||letter.top>=value.bottom||value.top>=letter.bottom
+                    ||!q.matchesLabeledRow(targets.size(),nodeText(marker),text))throw new IncompleteQuestion();
+            targets.add(row);bottom=box.bottom;
+        }
+        if(targets.size()!=q.options.size())throw new IncompleteQuestion();
+        return new Frame(frame.question,q,frame.nodes,frame.lines,null,targets);
     }
     private static boolean insideWeb(AccessibilityNodeInfo node){for(AccessibilityNodeInfo n=node;n!=null;n=n.getParent()){String type=String.valueOf(n.getClassName());if(type.contains("WebView")||type.toLowerCase(Locale.ROOT).contains("webview"))return true;}return false;}
     private static boolean editorControl(String text){return nextLabel(text)||text.matches("^(?:请输入答案|请输入你的答案|请输入您的答案|点击输入答案|上传附件|拍照按钮|录音按钮|提交|保存|上一题|已经是最后一题了[。！]?|下一步)$");}
@@ -212,7 +247,7 @@ public final class ScreenReader {
         List<AccessibilityNodeInfo> letters = new ArrayList<>();
         for (AccessibilityNodeInfo node : all) {
             if (!outsideQuestionColumn(node, width) && insideWeb(node) && !node.isEditable()
-                    && nodeText(node).matches("^[A-HＡ-Ｈ][.．、:：)）]?$")) letters.add(node);
+                    && nodeText(node).matches("^[A-HＡ-Ｈ][.．、:：)）]?$") && optionLabel(node)!=null) letters.add(node);
         }
         if(letters.size()<2||letters.size()>8)throw new IncompleteQuestion();Rect viewport=contentViewport(root,width,height);List<AccessibilityNodeInfo> rows=new ArrayList<>();List<Rect> bounds=new ArrayList<>();
         for(int i=0;i<letters.size();i++){
@@ -641,7 +676,19 @@ public final class ScreenReader {
     /** Returns only a unique numeric progress marker; personal/header text is never returned. */
     public static String position(AccessibilityNodeInfo root,int width,int height) throws Exception {
         Set<String> positions=new HashSet<>();Rect top=new Rect(0,0,width,(int)(height*0.35));java.util.regex.Pattern pattern=java.util.regex.Pattern.compile("^([1-9][0-9]{0,3})\\s*/\\s*([1-9][0-9]{0,3})$");
-        for(AccessibilityNodeInfo node:visibleNativeNodes(root,width,height)){Rect bounds=new Rect();node.getBoundsInScreen(bounds);if(bounds.isEmpty()||!top.contains(bounds))continue;String text=java.text.Normalizer.normalize(nodeText(node),java.text.Normalizer.Form.NFKC);java.util.regex.Matcher match=pattern.matcher(text);if(!match.matches())continue;int index=Integer.parseInt(match.group(1)),total=Integer.parseInt(match.group(2));if(index<=total)positions.add(index+"/"+total);}
+        List<QuestionParser.Line> header=new ArrayList<>();
+        for(AccessibilityNodeInfo node:visibleNativeNodes(root,width,height)){
+            Rect b=new Rect();node.getBoundsInScreen(b);
+            if(b.isEmpty()||!top.contains(b))continue;
+            String text=java.text.Normalizer.normalize(nodeText(node),java.text.Normalizer.Form.NFKC);
+            if(text.isEmpty())continue;
+            header.add(new QuestionParser.Line(text,b.left,b.top,b.right,b.bottom,node.isEditable()));
+            java.util.regex.Matcher match=pattern.matcher(text);
+            if(!match.matches())continue;
+            int index=Integer.parseInt(match.group(1)),total=Integer.parseInt(match.group(2));
+            if(index<=total)positions.add(index+"/"+total);
+        }
+        if(positions.isEmpty())return SequentialGuard.headingPosition(header);
         return positions.size()==1?positions.iterator().next():"";
     }
     private static String nodeText(AccessibilityNodeInfo node){CharSequence value=node.getText();if(value==null||value.length()==0)value=node.getContentDescription();return Question.clean(value==null?"":value.toString());}
@@ -733,7 +780,47 @@ public final class ScreenReader {
         for(AccessibilityNodeInfo node:nodes){String text=nodeText(node);if(!nextLabel(text)&&!text.matches("^(交卷|提交)$"))continue;Rect r=new Rect();node.getBoundsInScreen(r);if(r.top<height*0.65)continue;AccessibilityNodeInfo parent=node.getParent();if(parent!=null){Rect outer=new Rect();parent.getBoundsInScreen(outer);if(outer.top>=height*0.65&&outer.height()<height*0.25)r=outer;}viewport.bottom=Math.min(viewport.bottom,r.top);}
         return viewport;
     }
-    private static String optionLabel(AccessibilityNodeInfo node){return questionImage(node)?null:QuestionParser.optionLetter(nodeText(node));}
+    // Only a sibling to the right of a standalone marker can contain inline option runs.
+    private static boolean isRowBody(AccessibilityNodeInfo marker,AccessibilityNodeInfo body){
+        if(marker==null||body==null||marker.getChildCount()!=0||body.getChildCount()<2
+                ||marker.getWindowId()!=body.getWindowId()||!nodeText(body).isEmpty())return false;
+        String mark=nodeText(marker);
+        if(QuestionParser.optionLetter(mark)==null||!QuestionParser.optionBody(mark).isEmpty())return false;
+        Rect left=new Rect(),right=new Rect();
+        marker.getBoundsInScreen(left);body.getBoundsInScreen(right);
+        return !left.isEmpty()&&!right.isEmpty()&&left.right<=right.left
+                && left.top<right.bottom&&right.top<left.bottom;
+    }
+    private static String inlineBody(AccessibilityNodeInfo label,Set<AccessibilityNodeInfo> consumed) throws Exception {
+        AccessibilityNodeInfo row=label.getParent();
+        if(row==null||row.getChildCount()!=2||!label.equals(row.getChild(0)))return null;
+        AccessibilityNodeInfo body=row.getChild(1);
+        if(!isRowBody(label,body))return null;
+        List<AccessibilityNodeInfo> nodes=new ArrayList<>();
+        allNodes(body,nodes,new int[]{150},0);
+        List<QuestionParser.Line> runs=new ArrayList<>();
+        for(AccessibilityNodeInfo n:nodes){
+            if(n.isEditable()||n.isPassword()||questionImage(n)||heading(n)||n.getWindowId()!=row.getWindowId())return null;
+            String part=nodeText(n);
+            if(part.isEmpty())continue;
+            if(n.getChildCount()!=0)return null;
+            Rect b=new Rect();n.getBoundsInScreen(b);
+            runs.add(new QuestionParser.Line(part,b.left,b.top,b.right,b.bottom,false));
+        }
+        String joined=QuestionParser.inlineOption(runs);
+        if(joined!=null&&consumed!=null)consumed.addAll(nodes);
+        return joined;
+    }
+    private static String optionLabel(AccessibilityNodeInfo node){
+        String mark=QuestionParser.optionLetter(nodeText(node));
+        if(mark==null||questionImage(node))return null;
+        AccessibilityNodeInfo body=node.getParent();
+        if(body!=null&&body.getChildCount()>=2){
+            AccessibilityNodeInfo row=body.getParent();
+            if(row!=null&&row.getChildCount()==2&&body.equals(row.getChild(1))&&isRowBody(row.getChild(0),body))return null;
+        }
+        return mark;
+    }
     private static void labels(AccessibilityNodeInfo node,List<String> labels,int[] budget,int depth) throws IncompleteQuestion {
         if(depth>40||--budget[0]<0)throw new IncompleteQuestion();if(node.isPassword()||!PACKAGE.contentEquals(node.getPackageName()==null?"":node.getPackageName()))throw new IncompleteQuestion();String label=optionLabel(node);if(label!=null)labels.add(label);
         // Include offscreen children: a visible A/B/C prefix does not prove that D/E are absent.
@@ -778,6 +865,32 @@ public final class ScreenReader {
             for(int depth=0;depth<4&&!target.isClickable()&&!target.isCheckable();depth++){AccessibilityNodeInfo parent=target.getParent();if(parent==null)break;List<String> marks=new ArrayList<>();labels(parent,marks,new int[]{150},0);if(marks.size()>1)break;List<AccessibilityNodeInfo> contents=new ArrayList<>();allNodes(parent,contents,new int[]{150},0);boolean another=false;for(AccessibilityNodeInfo item:contents){String body=QuestionParser.optionBody(nodeText(item));if(!body.equals(wanted)&&(frame.sourceQuestion.options.contains(body)||heading(item))){another=true;break;}}if(another)break;target=parent;}
             if((requireVisible&&!target.isVisibleToUser())||target.getWindowId()!=windowId||!PACKAGE.contentEquals(target.getPackageName()==null?"":target.getPackageName()))continue;
             if(!found.contains(target))found.add(target);
+        }
+        if(found.isEmpty()){
+            // WebView can split a formula, subscript or styled text across multiple children.
+            // Bind only the enclosing row whose letter and complete text both match.
+            for(AccessibilityNodeInfo label:frame.nodes){
+                if(!String.valueOf((char)('A'+index)).equals(optionLabel(label)))continue;
+                AccessibilityNodeInfo row=label.getParent();
+                if(row==null||!frame.nodes.contains(row)||!row.isEnabled()||row.getWindowId()!=windowId
+                        ||(requireVisible&&!row.isVisibleToUser()))continue;
+                if(wanted.equals(inlineBody(label,null))){
+                    if(!found.contains(row))found.add(row);
+                    continue;
+                }
+                List<AccessibilityNodeInfo> descendants=new ArrayList<>();
+                allNodes(row,descendants,new int[]{150},0);
+                List<String> parts=new ArrayList<>();
+                boolean valid=true;
+                for(AccessibilityNodeInfo child:descendants){
+                    if(child.getWindowId()!=windowId||child.isEditable()||heading(child)||questionImage(child)){
+                        valid=false;break;
+                    }
+                    String part=nodeText(child);
+                    if(!part.isEmpty())parts.add(part);
+                }
+                if(valid&&QuestionParser.matchesSplitOption(index,wanted,parts)&&!found.contains(row))found.add(row);
+            }
         }
         if(found.size()!=1)throw new Exception("无法唯一定位选项 "+(char)('A'+index)+"，请人工点选。");return found.get(0);
     }

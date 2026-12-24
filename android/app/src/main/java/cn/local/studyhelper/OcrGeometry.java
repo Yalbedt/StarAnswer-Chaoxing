@@ -11,10 +11,20 @@ public final class OcrGeometry {
         public Box(int left,int top,int right,int bottom){this.left=left;this.top=top;this.right=right;this.bottom=bottom;}
         public int width(){return right-left;}public int height(){return bottom-top;}
         private boolean valid(){return left>=0&&top>=0&&right>left&&bottom>top;}
-        private boolean contains(Box other){return valid()&&other.valid()&&other.left>=left&&other.top>=top&&other.right<=right&&other.bottom<=bottom;}
+        boolean contains(Box other){return valid()&&other.valid()&&other.left>=left&&other.top>=top&&other.right<=right&&other.bottom<=bottom;}
         private boolean overlaps(Box other){return Math.min(right,other.right)>Math.max(left,other.left)&&Math.min(bottom,other.bottom)>Math.max(top,other.top);}
         private boolean gutter(int x){return x>=left&&(long)(x-left)*4<=width();}
     }
+    // WebView can mark a row visible even when the question panel clips its marker.
+    static Box questionViewport(Box web, Box panel) {
+        if (panel == null || !web.valid()) return web;
+        int top = Math.max(web.top, panel.top), bottom = Math.min(web.bottom, panel.bottom);
+        int width = Math.min(web.right, panel.right) - Math.max(web.left, panel.left);
+        if (bottom - top < 300 || width < web.width() * 0.6) return web;
+        // Only trim vertically. Some WebView panels round their X bounds by a pixel.
+        return new Box(web.left, top, web.right, bottom);
+    }
+
     private static final Pattern LETTER=Pattern.compile("^([A-H])(?:(?:[.、:)])\\s*.*|\\s+.*)?$",Pattern.CASE_INSENSITIVE);
     private static Exception reject(){return new Exception("OCR 选项位置与原页面不一致，未执行自动填写。请完整显示一道题后重新识别。");}
     public static void verify(List<QuestionParser.Line> cropOcrLines,List<Box> screenNativeRows,Box screenCrop,Box screenViewport) throws Exception {

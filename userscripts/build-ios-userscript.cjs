@@ -8,7 +8,7 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 const readMobilePopup = name => fs.readFileSync(path.join(__dirname, 'popup', name), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
 const desktopVersion = manifest.version;
-const iosRevision = 1;
+const iosRevision = 3;
 if (!/^\d+\.\d+\.\d+$/.test(desktopVersion)) throw new Error('Expected a three-part desktop extension version.');
 const version = `${desktopVersion}.${iosRevision}`;
 const qqGroup = '1105863464';
@@ -33,6 +33,7 @@ const header = [
   `// @desktop-base ${desktopVersion}`,
   '// @description  适配 iOS Safari（Stay / Tampermonkey / Userscripts）独立版：页内设置弹窗、17 家 API 平台、原图识题、四套同步主题与纠正库，绝不自动交卷',
   ...allMatches.map(match => '// @match        ' + match),
+  '// @connect      generativelanguage.googleapis.com',
   '// @connect      *',
   '// @grant        GM_addElement',
   '// @grant        GM_addStyle',
@@ -40,6 +41,7 @@ const header = [
   '// @grant        GM_setValue',
   '// @grant        GM_addValueChangeListener',
   '// @grant        GM_registerMenuCommand',
+  '// @grant        GM.registerMenuCommand',
   '// @grant        GM_xmlhttpRequest',
   '// @grant        GM.getValue',
   '// @grant        GM.setValue',
@@ -201,8 +203,8 @@ const iosPopupJs = `
   async function initIosSettingsModal(shadow, surface, chrome, closeModal) {
     const $ = id => shadow.getElementById(id);
     const status = text => { const el = $('status'); if (el) el.textContent = text; };
-    const request = async (action, data) => {
-      const response = await chrome.runtime.sendMessage(action === 'solve' ? { action, ...data } : { action, data });
+    const request = async (action, data, signal) => {
+      const response = await chrome.runtime.sendMessage(action === 'solve' ? { action, ...data } : { action, data, signal });
       if (!response || response.error) throw new Error(response?.error || '脚本内部服务未响应，请刷新页面重试。');
       return response;
     };
@@ -285,6 +287,10 @@ const iosPopupJs = `
 
     const A = globalThis.XxtApiProviders;
     let settings = await request('getSettings');
+    try {
+      if (localStorage.getItem('xxt_ios_gm_settings') !== null)
+        status('发现旧版网页设置。请核对私有配置并重新保存，旧网页数据未自动删除。');
+    } catch { /* page storage can be disabled */ }
     $('provider').value = 'api';
     $('apiKey').value = settings.apiKey || '';
     $('modelInput').value = settings.model || 'glm-4.7-flash';
@@ -316,13 +322,17 @@ const iosPopupJs = `
       apiMaxTokens: Number($('apiMaxTokens').value)
     });
 
-    function showApiPreset() {
+    function resetModels() {
       const p = A.get(selectedPlatform);
+      $('modelPreset').replaceChildren(new Option('常用模型', ''), ...p.models.map(id => new Option(id, id)));
+      syncPreset();
+    }
+
+    function showApiPreset() {
       const isCustom = selectedPlatform === 'custom';
       $('apiProtocol').disabled = !isCustom;
       const pg = $('apiProtocolGroup'); if (pg) pg.hidden = !isCustom;
-      $('modelPreset').replaceChildren(new Option('常用模型', ''), ...p.models.map(id => new Option(id, id)));
-      syncPreset();
+      resetModels();
       $('apiPlatformHint').textContent =
         selectedPlatform === 'hunyuan' ? '腾讯混元使用腾讯云的混元 API Key，不是元宝网页登录凭据。' :
         selectedPlatform === 'tokenhub' ? '腾讯云多模型平台，可使用已开通的 DeepSeek 等模型；请填 TokenHub 的 API Key。' :
@@ -366,20 +376,64 @@ const iosPopupJs = `
         status('已切换平台，填写后保存设置。');
       });
       $('baseUrl').addEventListener('change', changedCustomOrigin);
-      $('loadApiModels').addEventListener('click', async event => {
-        event.target.disabled = true; status('正在获取所选平台的模型…');
+      const listButton = $('loadApiModels');
+      const listStatus = document.createElement('p');
+      listStatus.id = 'iosModelsStatus';
+      listStatus.className = 'hint';
+      listStatus.setAttribute('role', 'status');
+      listStatus.hidden = true;
+      listButton.parentElement.after(listStatus);
+      let currentList = null;
+      function showListStatus(text) {
+        listStatus.textContent = text;
+        listStatus.hidden = !text;
+      }
+      function invalidateList() {
+        const previous = currentList;
+        currentList = null;
+        previous?.abort();
+        listButton.disabled = false;
+        listButton.textContent = '获取模型列表';
+        showListStatus('');
+        resetModels();
+      }
+      $('apiPlatform').addEventListener('change', invalidateList);
+      $('apiProtocol').addEventListener('change', invalidateList);
+      $('baseUrl').addEventListener('input', invalidateList);
+      $('apiKey').addEventListener('input', invalidateList);
+      listButton.addEventListener('click', async () => {
+        if (currentList) return;
+        changedCustomOrigin();
+        const fields = apiFields();
+        const controller = new AbortController();
+        currentList = controller;
+        listButton.disabled = true;
+        listButton.textContent = '正在获取…';
+        showListStatus('正在连接 ' + A.get(selectedPlatform).label + '，最多等待 15 秒。');
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 15000);
         try {
-          changedCustomOrigin();
-          const fields = apiFields();
-          if (new URL(fields.baseUrl).protocol !== 'https:') throw new Error('iOS 独立版仅支持 HTTPS 接口地址。');
-          A.validate(fields, { modelRequired: false });
-          const result = await request('listApiModels', fields);
-          $('modelPreset').replaceChildren(new Option('选择文字对话模型', ''), ...result.models.map(id => new Option(id, id)));
-          status(result.models.length ? \`获取到 \${result.models.length} 个模型，请选择文字对话模型后保存。\` : '平台未返回模型列表，可手动填写控制台模型 ID。');
+          const result = await request('listApiModels', fields, controller.signal);
+          if (currentList !== controller) return;
+          const models = result.models;
+          if (!models.length) throw new Error('平台未返回可用于对话的模型。');
+          $('modelPreset').replaceChildren(new Option('选择文字对话模型', ''), ...models.map(id => new Option(id, id)));
+          syncPreset();
+          showListStatus('获取到 ' + models.length + ' 个模型，请在下方选择并保存。');
         } catch (error) {
-          status('获取失败：' + A.redact(error.message, $('apiKey').value) + '；也可手动填模型。');
+          if (currentList !== controller) return;
+          const reason = timedOut ? '请求超时，请检查网络和脚本管理器的网站访问权限。' : A.redact(error.message, fields.apiKey);
+          showListStatus('获取失败：' + reason + ' 可重试或手动填写模型 ID。');
         } finally {
-          event.target.disabled = false;
+          clearTimeout(timer);
+          if (currentList === controller) {
+            currentList = null;
+            listButton.disabled = false;
+            listButton.textContent = '获取模型列表';
+          }
         }
       });
     }
@@ -453,6 +507,11 @@ worker = replaceRequired(
   worker,
   /const bridgeActions = \{[^\n]+\};/,
   'const bridgeActions = {};'
+);
+
+worker = replaceRequired(worker,
+  "const data=await platformFetch(request,settings,null,'GET');",
+  'const data=await fetchIosModelList(request,message.signal);'
 );
 
 const rewriteChromeRefs = code => code.replace(/globalThis\.chrome/g, 'chrome');
@@ -532,6 +591,8 @@ const runtime = `
       if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') return await GM.getValue(key);
     } catch {}
     try {
+      // Never load credentials or provider URLs from page-controlled storage.
+      if (key === 'settings') return undefined;
       const raw = localStorage.getItem('xxt_ios_gm_' + key);
       return raw === null ? undefined : JSON.parse(raw);
     } catch {
@@ -539,6 +600,18 @@ const runtime = `
     }
   }
   async function gmSet(key, value) {
+    if (key === 'settings') {
+      try {
+        if (typeof GM_setValue === 'function' && typeof GM_getValue === 'function') {
+          await GM_setValue(key, value);
+        } else if (typeof GM !== 'undefined' && typeof GM.setValue === 'function' && typeof GM.getValue === 'function') {
+          await GM.setValue(key, value);
+        } else throw Error();
+        const saved = await gmGet(key);
+        if (saved && JSON.stringify(saved) === JSON.stringify(value)) return;
+      } catch { /* Never expose a manager error that may contain the API key. */ }
+      throw Error('无法确认设置已保存，请检查脚本管理器的私有存储权限后重试。密钥未写入网页。');
+    }
     try {
       if (typeof GM_setValue === 'function') { await GM_setValue(key, value); return; }
       if (typeof GM !== 'undefined' && typeof GM.setValue === 'function') { await GM.setValue(key, value); return; }
@@ -647,52 +720,102 @@ const runtime = `
     }
   }
 
+  async function fetchIosModelList(request, signal) {
+    const target = new URL(request.url);
+    if (target.protocol !== 'https:') throw Error('iOS 独立版仅支持 HTTPS 接口地址。');
+    const response = await privilegedFetch(target.href, {
+      method:'GET', headers:request.headers, signal, modelList:true
+    });
+    const json = await response.json().catch(() => null);
+    const detail = String(json?.error?.message || json?.message || '');
+    const code = 'HTTP ' + response.status + '：';
+    if (!response.ok || json?.error || Number(json?.base_resp?.status_code)) {
+      // Do not echo response bodies. Some gateways include the request and credentials.
+      if (/location is not supported|region.*not supported|unsupported.*country/i.test(detail))
+        throw Error(code + '平台不支持当前请求地区，请核对服务可用地区。');
+      if (/API_KEY_INVALID|api key not valid|invalid api key/i.test(detail) || response.status === 401)
+        throw Error(code + '密钥无效，请核对所选平台和 API Key。');
+      if (response.status === 403) throw Error(code + '平台拒绝访问，请核对 API 权限和密钥使用限制。');
+      if (response.status === 429) throw Error(code + '请求受限，请核对额度或稍后重试。');
+      if (response.status === 404) throw Error(code + '找不到模型列表接口，请核对服务地址。');
+      throw Error(code + '平台未能返回模型列表。');
+    }
+    if (!json || typeof json !== 'object') throw Error('收到的内容不是有效 JSON，请检查接口地址和网络。');
+    return json;
+  }
+
   function privilegedFetch(url, options = {}) {
     const target = new URL(url);
     if (target.username || target.password || target.protocol !== 'https:') {
       return Promise.reject(new Error('iOS 独立版仅允许安全的 HTTPS 接口请求。'));
     }
     if (!gmXhr) {
-      return Promise.reject(new Error('当前 Safari 扩展未提供跨域请求接口（GM_xmlhttpRequest），请改用 Stay 或 Tampermonkey。'));
+      return Promise.reject(new Error('脚本管理器未提供跨域请求接口，请检查 GM_xmlhttpRequest 权限。'));
     }
     return new Promise((resolve, reject) => {
       const signal = options.signal;
+      const list = options.modelList === true;
+      const networkError = () => new Error('请检查网络和脚本管理器对 ' + target.hostname + ' 的访问权限。');
       if (signal?.aborted) return reject(new DOMException('已停止', 'AbortError'));
-      let request;
-      const abort = () => { try { request?.abort?.(); } catch {} finish(reject, new DOMException('已停止', 'AbortError')); };
+      let request, settled = false;
       function finish(done, value) {
+        if (settled) return;
+        settled = true;
         signal?.removeEventListener?.('abort', abort);
         done(value);
       }
-      signal?.addEventListener?.('abort', abort, { once: true });
+      function abort() {
+        finish(reject, new DOMException('已停止', 'AbortError'));
+        try { request?.abort?.(); } catch {}
+      }
+      function loaded(result) {
+        if (settled) return;
+        try {
+          const finalUrl = result.finalUrl || result.finalURL || result.responseURL || result.url;
+          if (finalUrl && new URL(finalUrl).href !== target.href)
+            return finish(reject, new Error('请求发生跳转，请核对平台地址。'));
+          const status = Number(result.status);
+          if (!Number.isInteger(status) || status < 200 || status > 599) throw networkError();
+          const headers = new Headers();
+          if (!list && typeof result.responseHeaders === 'string') {
+            for (const line of result.responseHeaders.split(/\\r?\\n/)) {
+              const colon = line.indexOf(':');
+              if (colon > 0) headers.append(line.slice(0,colon).trim(),line.slice(colon+1).trim());
+            }
+          }
+          let body = result.response;
+          if (body == null || body === '' || (list && typeof body === 'object')) {
+            try { if (result.responseText) body = result.responseText; } catch {}
+          }
+          if (Object.prototype.toString.call(body) === '[object Object]') body = JSON.stringify(body);
+          finish(resolve,new Response([204,205,304].includes(status) ? null : (body ?? ''), {status,headers}));
+        } catch { finish(reject, networkError()); }
+      }
+      signal?.addEventListener?.('abort', abort, { once:true });
+      const failed = () => finish(reject,networkError());
       try {
         request = gmXhr({
           method: options.method || 'GET',
           url: target.href,
           headers: options.headers,
-          data: options.body,
-          responseType: 'arraybuffer',
+          ...(options.body == null ? {} : {data:options.body}),
+          responseType: list ? 'text' : 'arraybuffer',
+          ...(list ? {timeout:15000} : {}),
           anonymous: true,
           redirect: 'error',
-          onload(result) {
-            try {
-              if (result.finalUrl && new URL(result.finalUrl).href !== target.href) throw new Error('请求发生跳转。');
-              const headers = new Headers();
-              for (const line of (result.responseHeaders || '').split(/\\r?\\n/)) {
-                const colon = line.indexOf(':');
-                if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
-              }
-              const rawBody = result.response ?? result.responseText ?? '';
-              const statusCode = Number(result.status);
-              const body = [204, 205, 304].includes(statusCode) ? null : rawBody;
-              finish(resolve, new Response(body, { status: statusCode, headers }));
-            } catch (error) { finish(reject, error); }
-          },
-          onerror: () => finish(reject, new Error('网络连接失败或 Safari 扩展未允许访问该地址。')),
-          ontimeout: () => finish(reject, new Error('连接超时。')),
-          onabort: () => finish(reject, new DOMException('已停止', 'AbortError'))
+          onload: loaded,
+          onerror: failed,
+          ontimeout: () => finish(reject,new Error('请求超时，请检查网络和网站访问权限。')),
+          onabort: () => finish(reject,new DOMException('已停止', 'AbortError'))
         });
-      } catch (error) { finish(reject, error); }
+        // Some managers return an abort handle, others resolve the reply through
+        // a Promise. Never issue a second HTTP request for the same operation.
+        if (typeof request?.then === 'function') {
+          Promise.resolve(request).then(reply => {
+            if (reply && reply.status != null) loaded(reply);
+          }, failed);
+        }
+      } catch { failed(); }
     });
   }
 
@@ -744,9 +867,23 @@ const runtime = `
     iosSettingsBackdrop.hidden = false;
   }
 
-  if (typeof GM_registerMenuCommand === 'function') {
-    try { GM_registerMenuCommand('星答 iOS 设置与使用说明', openIosSettingsModal); } catch {}
+  // Some Safari managers expose only the Promise-based API. Register once
+  // and keep the in-page settings available even when neither API works.
+  async function registerIosSettingsMenu() {
+    const label = '星答 iOS 设置与使用说明';
+    try {
+      if (typeof GM_registerMenuCommand === 'function') {
+        const result = await GM_registerMenuCommand(label, openIosSettingsModal);
+        if (result !== false) return;
+      }
+    } catch { /* Fall back when the legacy method is a stub. */ }
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.registerMenuCommand === 'function') {
+        await GM.registerMenuCommand(label, openIosSettingsModal);
+      }
+    } catch { /* The in-page button remains available. */ }
   }
+  void registerIosSettingsMenu();
 
   if (isPortalPage) {
     const portalHost = document.createElement('div');

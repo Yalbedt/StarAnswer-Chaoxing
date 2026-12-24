@@ -18,12 +18,20 @@ import java.util.function.*;
 public final class SequentialViewport {
     private final AccessibilityService service;private final Handler handler;private final Question question;
     private final Supplier<ScreenReader.Frame> frames;private final BooleanSupplier active;private final Consumer<Boolean> busy;
-    private final Supplier<Rect> overlayBounds;
+    private final Supplier<Rect> overlayBounds, opaqueBounds;
+    private final Consumer<Boolean> captureBusy;
     private long generation;
     public SequentialViewport(AccessibilityService service,Handler handler,Question question,Supplier<ScreenReader.Frame> frameSupplier,BooleanSupplier active,Consumer<Boolean> busy){
         this(service,handler,question,frameSupplier,active,busy,()->null);
     }
     public SequentialViewport(AccessibilityService service,Handler handler,Question question,Supplier<ScreenReader.Frame> frameSupplier,BooleanSupplier active,Consumer<Boolean> busy,Supplier<Rect> overlayBounds){
+        this(service,handler,question,frameSupplier,active,busy,overlayBounds,overlayBounds,busy);
+    }
+    SequentialViewport(AccessibilityService service,Handler handler,Question question,
+                       Supplier<ScreenReader.Frame> frameSupplier,BooleanSupplier active,Consumer<Boolean> busy,
+                       Supplier<Rect> overlayBounds,Supplier<Rect> opaqueBounds,Consumer<Boolean> captureBusy){
+        this.opaqueBounds=opaqueBounds==null?()->null:opaqueBounds;
+        this.captureBusy=Objects.requireNonNull(captureBusy);
         this.service=Objects.requireNonNull(service);this.handler=Objects.requireNonNull(handler);this.question=Objects.requireNonNull(question);
         this.frames=Objects.requireNonNull(frameSupplier);this.active=Objects.requireNonNull(active);this.busy=Objects.requireNonNull(busy);
         this.overlayBounds=overlayBounds==null?()->null:overlayBounds;
@@ -40,12 +48,21 @@ public final class SequentialViewport {
         return OverlayVisibilityPolicy.needsHideForSwipe(panel.left,panel.top,panel.right,panel.bottom,x,startY,endY);
     }
     private final class Op {
-        final long id=++generation;final Consumer<String> failed;final Set<Integer> shown=new HashSet<>();boolean ended,hidden;int window=-1,moves,stalls,shotRetries,layoutRetries;
+        final long id=++generation;final Consumer<String> failed;final Set<Integer> shown=new HashSet<>();boolean ended,hidden;int window=-1,moves,stalls,shotRetries,layoutRetries,styleRetries;
         Op(Consumer<String> failed){this.failed=Objects.requireNonNull(failed);}
         boolean live(){return !ended&&id==generation&&running();}
-        void visibility(boolean value){if(live()&&hidden!=value){hidden=value;busy.accept(value);}}
+        Consumer<Boolean> currentOverlay=busy;
+        void visibility(boolean value){
+            if(!live()||hidden==value)return;
+            if(value)currentOverlay=busy;
+            hidden=value;currentOverlay.accept(value);
+        }
+        void hideForCapture(){
+            if(!live()||hidden)return;
+            hidden=true;currentOverlay=captureBusy;captureBusy.accept(true);
+        }
         void error(String message){finish(()->failed.accept(message));}
-        void finish(Runnable result){if(!live())return;ended=true;if(hidden&&id==generation&&running()){hidden=false;busy.accept(false);}if(id==generation&&running())result.run();}
+        void finish(Runnable result){if(!live())return;ended=true;if(hidden&&id==generation&&running()){hidden=false;currentOverlay.accept(false);}if(id==generation&&running())result.run();}
     }
     private static final class Viewport {
         final ScreenReader.Frame frame;final AccessibilityNodeInfo root;final Rect area;final int width,height,window;final List<AccessibilityNodeInfo> rows;final List<Rect> rects;
@@ -55,7 +72,7 @@ public final class SequentialViewport {
         boolean nativeClickAvailable(int index) {
             AccessibilityNodeInfo row = rows.get(index);
             Rect bounds = rects.get(index);
-            return row.isEnabled() && row.isVisibleToUser() && !bounds.isEmpty() && Rect.intersects(area, bounds)
+            return row.isEnabled() && row.isVisibleToUser() && !bounds.isEmpty() && area.contains(bounds)
                     && (row.isClickable() || row.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK));
         }
     }
@@ -63,7 +80,29 @@ public final class SequentialViewport {
         final int width,height,window;final Rect area;final String layout;final Map<Integer,Rect> regions=new LinkedHashMap<>();
         Plan(Viewport viewport,List<Integer> indices){width=viewport.width;height=viewport.height;window=viewport.window;area=new Rect(viewport.area);layout=viewport.layout();for(int i:indices)regions.put(i,new Rect(viewport.rects.get(i)));}
     }
+    private static final class UnknownChoice extends Exception {
+        UnknownChoice(int index){super("选项 "+(char)('A'+index)+" 的选中状态仍不清楚，已保留作答。");}
+    }
     private static final class LayoutChanged extends Exception {LayoutChanged(){super("选项布局正在变化，请稍候重新核对。");}}
+    private static void clipToQuestionPanel(Rect area, List<AccessibilityNodeInfo> rows, List<Rect> rects) {
+        if (rows.size() < 2) return;
+        AccessibilityNodeInfo panel = rows.get(0).getParent();
+        if (panel == null || panel.getWindowId() != rows.get(0).getWindowId()
+                || panel.getChildCount() <= rows.size() || !panel.isVisibleToUser()) return;
+        Rect bounds = new Rect();
+        panel.getBoundsInScreen(bounds);
+        OcrGeometry.Box clipped = OcrGeometry.questionViewport(
+                new OcrGeometry.Box(area.left, area.top, area.right, area.bottom),
+                new OcrGeometry.Box(bounds.left, bounds.top, bounds.right, bounds.bottom));
+        if (clipped.top == area.top && clipped.bottom == area.bottom) return;
+        for (int i = 0; i < rows.size(); i++) {
+            Rect row = rects.get(i);
+            if (!row.isEmpty() && (row.left < bounds.left || row.right > bounds.right)) return;
+            if (i > 0 && !panel.equals(rows.get(i).getParent())) return;
+        }
+        area.set(clipped.left, clipped.top, clipped.right, clipped.bottom);
+    }
+
     private Viewport fresh(Op op) throws Exception {
         if(!op.live())throw new Exception("操作已停止。");ScreenReader.Frame frame=frames.get();if(frame==null)throw new Exception("当前题目无法可靠读取。");Question source=frame.sourceQuestion==null?frame.question:frame.sourceQuestion;
         if(!question.snapshot().equals(source.snapshot())||source.options.size()!=question.options.size())throw new Exception("题目或选项已变化，已停止本题操作。");
@@ -72,6 +111,7 @@ public final class SequentialViewport {
         if(width<=0||height<=0||area.width()<100||area.height()<300||!new Rect(0,0,width,height).contains(area))throw new Exception("题目可见区域无法可靠确认。");
         if(op.window<0)op.window=root.getWindowId();if(op.window!=root.getWindowId())throw new Exception("题目窗口已变化，已停止本题操作。");
         List<AccessibilityNodeInfo> rows=new ArrayList<>();List<Rect> rects=new ArrayList<>();for(int i=0;i<question.options.size();i++){AccessibilityNodeInfo row=ScreenReader.rawOption(frame,i);if(row==null||row.getWindowId()!=root.getWindowId()||!ScreenReader.PACKAGE.contentEquals(row.getPackageName()==null?"":row.getPackageName()))throw new Exception("选项身份或窗口无法确认。");Rect r=new Rect();row.getBoundsInScreen(r);rows.add(row);rects.add(r);}
+        clipToQuestionPanel(area, rows, rects);
         if(!op.live())throw new Exception("操作已停止。");return new Viewport(frame,root,area,width,height,rows,rects);
     }
     private Viewport unchanged(Op op,Plan plan) throws Exception {Viewport now=fresh(op);if(plan.width!=now.width||plan.height!=now.height||plan.window!=now.window)throw new Exception("窗口或屏幕尺寸已变化，已停止本题操作。");if(!plan.layout.equals(now.layout()))throw new LayoutChanged();return now;}
@@ -97,14 +137,20 @@ public final class SequentialViewport {
             move(op,missing,()->read(op,states,done));
         }catch(Exception error){op.error(message(error));}
     }
+    private boolean obscured(Plan plan){
+        Rect panel=opaqueBounds.get();
+        return panel!=null&&plan.regions.values().stream().anyMatch(row->Rect.intersects(row,panel));
+    }
     private void capture(Op op,Viewport initial,Plan plan,List<Boolean> states,Consumer<List<Boolean>> done){
         if(!op.live())return;
-        boolean windowCapture=Build.VERSION.SDK_INT>=34;
-        boolean hideOverlay=OverlayVisibilityPolicy.needsHideForCapture(Build.VERSION.SDK_INT,windowCapture);
-        long throttleWaitMs=SequentialPacing.remainingScreenshotDelayMs(SystemClock.uptimeMillis());
+        boolean overlap=obscured(plan);
+        boolean windowCapture=OverlayVisibilityPolicy.useOptionWindow(Build.VERSION.SDK_INT,op.styleRetries,overlap);
+        boolean hideOverlay=!windowCapture&&overlap;
+        long throttleWaitMs=SequentialPacing.optionScreenshotDelay(SystemClock.uptimeMillis(),windowCapture);
         Runnable executeCapture=()->{
             boolean immediate=!hideOverlay&&throttleWaitMs==0L;
             Runnable runCapture=()->{try{
+                if(!windowCapture&&!hideOverlay&&obscured(plan))throw new LayoutChanged();
                 Viewport target=immediate?initial:unchanged(op,plan);
                 Rect capturedBounds=WindowScreenshot.bounds(target.root,plan.width,plan.height,windowCapture);
                 AccessibilityService.TakeScreenshotCallback callback=new AccessibilityService.TakeScreenshotCallback(){
@@ -116,24 +162,35 @@ public final class SequentialViewport {
                         }catch(Exception error){failure=error;}catch(OutOfMemoryError error){failure=new Exception("截图内存不足，已停止本题操作，请稍后重试。");}finally{if(whole!=null&&!whole.isRecycled())whole.recycle();buffer.close();}
                         try{if(!op.live())return;if(failure!=null){retryLayout(op,failure,()->read(op,states,done));return;}Map<Integer,Boolean> found=new HashMap<>();
                             for(Map.Entry<Integer,Bitmap> entry:crops.entrySet()){Bitmap crop=entry.getValue();int[] pixels=new int[crop.getWidth()*crop.getHeight()];crop.getPixels(pixels,0,crop.getWidth(),0,0,crop.getWidth(),crop.getHeight());Rect row=plan.regions.get(entry.getKey());
-                                Rect marker=initial.frame.optionMarker(entry.getKey());
+                                Rect marker=target.frame.optionMarker(entry.getKey(),target.rows.get(entry.getKey()));
                                 Boolean state=null;
                                 if (marker != null && row.contains(marker)) {
                                     state = ChoiceVisualState.classifyMarker(pixels, crop.getWidth(), crop.getHeight(),
                                             marker.left - row.left, marker.top - row.top, marker.width(), marker.height());
                                 }
                                 if(state==null)state=ChoiceVisualState.classify(pixels,crop.getWidth(),crop.getHeight());
-                               if(state==null)throw new Exception("当前选项样式无法可靠核对，请人工确认。");found.put(entry.getKey(),state);crop.recycle();}
+                                if(state==null)throw new UnknownChoice(entry.getKey());
+                                found.put(entry.getKey(),state);crop.recycle();}
+                            if(!windowCapture&&!hideOverlay&&obscured(plan))throw new LayoutChanged();
                             Viewport accepted=unchanged(op,plan);
                             if(!capturedBounds.equals(WindowScreenshot.bounds(accepted.root,plan.width,plan.height,windowCapture)))throw new LayoutChanged();
                             for(Map.Entry<Integer,Boolean> entry:found.entrySet())states.set(entry.getKey(),entry.getValue());updateNativeStates(accepted,states);if(finishIfComplete(op,states,done))return;op.visibility(false);later(op,120,()->read(op,states,done));
+                        }catch(UnknownChoice unknown){
+                            if(!op.live())return;
+                            if(op.styleRetries>=SequentialPacing.MAX_STYLE_RETRIES){op.error(unknown.getMessage());return;}
+                            op.styleRetries++;
+                            // No taps on an ambiguous sample. Revalidate question/window, resample
+                            // every visible row, then fall back to an unobstructed display capture.
+                            RunJournal.add("选项状态重读 "+op.styleRetries+"："+unknown.getMessage().split("，")[0]);
+                            op.visibility(false);
+                            later(op,180,()->read(op,states,done));
                         }catch(Exception error){retryLayout(op,error,()->read(op,states,done));}catch(OutOfMemoryError error){op.error("选项读取内存不足，已停止本题操作。");}finally{for(Bitmap crop:crops.values())if(!crop.isRecycled())crop.recycle();}
                     }
-                    @Override public void onFailure(int code){if(!op.live())return;if(code==AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT&&op.shotRetries++<SequentialPacing.SCREENSHOT_MAX_RETRIES){op.visibility(false);later(op,SequentialPacing.SCREENSHOT_RETRY_DELAY_MS,()->read(op,states,done));}else op.error("当前题目截图未成功（"+code+"），未猜测选中状态。");}
+                    @Override public void onFailure(int code){if(!op.live())return;if(windowCapture&&code==AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT)SequentialPacing.windowRateLimited();if(code==AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT&&op.shotRetries++<SequentialPacing.SCREENSHOT_MAX_RETRIES){op.visibility(false);later(op,SequentialPacing.SCREENSHOT_RETRY_DELAY_MS,()->read(op,states,done));}else op.error("当前题目截图未成功（"+code+"），未猜测选中状态。");}
                 };
-                if(windowCapture)service.takeScreenshotOfWindow(plan.window,service.getMainExecutor(),callback);else service.takeScreenshot(Display.DEFAULT_DISPLAY,service.getMainExecutor(),callback);
+                if(Build.VERSION.SDK_INT>=34&&windowCapture)service.takeScreenshotOfWindow(plan.window,service.getMainExecutor(),callback);else service.takeScreenshot(Display.DEFAULT_DISPLAY,service.getMainExecutor(),callback);
             }catch(Exception error){retryLayout(op,error,()->read(op,states,done));}catch(LinkageError error){op.error(message(error));}};
-            if(hideOverlay){op.visibility(true);later(op,180,runCapture);}else runCapture.run();
+            if(hideOverlay){op.hideForCapture();later(op,180,runCapture);}else runCapture.run();
         };
         long preHideDelay=hideOverlay?Math.max(0L,throttleWaitMs-180L):throttleWaitMs;
         if(preHideDelay>0L)later(op,preHideDelay,executeCapture);else executeCapture.run();
@@ -141,7 +198,10 @@ public final class SequentialViewport {
     private void move(Op op,int index,Runnable next){
         if(!op.live())return;try{if(op.moves++>=12)throw new Exception("本题滚动次数超过上限，请人工核对。");Viewport before=fresh(op);Plan plan=new Plan(before,Collections.singletonList(index));
             AccessibilityNodeInfo nativeTarget=before.rows.get(index);
-            if(op.shown.add(index)&&nativeTarget.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId())){afterMove(op,plan,next);return;}
+            Rect targetBounds = before.rects.get(index);
+            boolean clipped = nativeTarget.isVisibleToUser() && Rect.intersects(before.area, targetBounds)
+                    && !before.area.contains(targetBounds);
+            if(!clipped&&op.shown.add(index)&&nativeTarget.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId())){afterMove(op,plan,next);return;}
             Rect r=before.rects.get(index);boolean down=r.top>=before.area.bottom||r.bottom>before.area.bottom;int low=Integer.MAX_VALUE,high=-1;for(int i=0;i<before.rects.size();i++)if(!before.rects.get(i).isEmpty()&&Rect.intersects(before.area,before.rects.get(i))){low=Math.min(low,i);high=Math.max(high,i);}if(high>=0){if(index>high)down=true;else if(index<low)down=false;}
             if(!r.isEmpty()&&r.height()>before.area.height())throw new Exception("单个选项超出可见区域，请人工核对。");int distance=r.isEmpty()?(int)(before.area.height()*0.6):Math.max(140,Math.min((int)(before.area.height()*0.6),down?Math.max(140,r.bottom-before.area.bottom+35):Math.max(140,before.area.top-r.top+35)));
             float x=before.area.left+before.area.width()*0.84f,start=down?before.area.bottom-80:before.area.top+80,end=down?Math.max(before.area.top+80,start-distance):Math.min(before.area.bottom-80,start+distance);if(Math.abs(start-end)<100)throw new Exception("可滚动区域不足，已停止本题操作。");

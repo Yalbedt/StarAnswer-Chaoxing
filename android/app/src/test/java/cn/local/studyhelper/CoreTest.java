@@ -39,6 +39,11 @@ public class CoreTest {
     @Test public void choicesRejectInvalidAndOutOfRange() throws Exception {assertEquals("AC",multi().validateAnswer("c， A，A"));rejects(()->single().validateAnswer("AB"));rejects(()->multi().validateAnswer("D"));rejects(()->multi().validateAnswer("答案是A"));}
     @Test public void judgmentUsesOptionMeaning() throws Exception {Question q=new Question("核对题干。","判断题",Arrays.asList("错误","正确"),0);assertEquals("B",q.validateAnswer("true"));assertEquals("A",q.validateAnswer("错误"));}
     @Test public void blankCountMustMatch() throws Exception {Question q=new Question("写出三项。","填空题",Collections.emptyList(),3);assertEquals("一|二|三",q.validateAnswer("一|二|三"));rejects(()->q.validateAnswer("一|二"));}
+    @Test public void blanksRejectSilentEmptySlots() throws Exception {
+        Question q=new Question("写出两项。","填空题",Collections.emptyList(),2);
+        for(String value:Arrays.asList("甲|","|乙","甲|\u200B","甲|　","甲||乙"))rejects(()->q.validateAnswer(value));
+        assertEquals("甲|乙",q.validateAnswer("甲|乙"));
+    }
     @Test public void essaysAreNotForcedShort() throws Exception {String text=String.join("",Collections.nCopies(300,"完整解释。"));Question q=new Question("解释原因。","简答题",Collections.emptyList(),0);assertEquals(text,q.validateAnswer(text));}
     @Test public void reorderedOptionsKeepCorrectMeaning() throws Exception {Question a=multi(),b=new Question(a.title,a.type,Arrays.asList("丙","甲","乙"),0);assertEquals(a.identity(),b.identity());assertNotEquals(a.snapshot(),b.snapshot());assertEquals("AB",b.remap(a.selectedTexts("AC")));}
     @Test public void duplicateOptionTextCannotBeCached() throws Exception {Question q=new Question("请选择。","多选题",Arrays.asList("甲","甲"),0);rejects(()->q.selectedTexts("A"));}
@@ -65,6 +70,23 @@ public class CoreTest {
     @Test public void nativeLibraryFailureIsReportedWithoutClosingService() throws Exception {Memory s=new Memory();s.change(r->r.put("accessibilityConsent",true));ServiceBootstrap startup=new ServiceBootstrap();assertFalse(startup.start(s,()->{throw new UnsatisfiedLinkError("synthetic native failure");}));assertEquals(ServiceBootstrap.State.STARTUP_ERROR,startup.state());assertFalse(startup.detail().contains("synthetic native failure"));assertTrue(startup.start(s,()->{}));}
     static int[] optionPixels(boolean selected){int w=400,h=100;int[] p=new int[w*h];Arrays.fill(p,selected?0xfff2fbff:0xffffffff);int border=selected?0xff0099ff:0xffeeeeee;for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(x<2||x>=w-2||y<2||y>=h-2)p[y*w+x]=border;for(int y=35;y<65;y++)for(int x=20;x<30;x++)p[y*w+x]=selected?0xff0099ff:0xff333333;return p;}
     @Test public void strictVisualStateDistinguishesSelectedAndUnselected(){assertEquals(Boolean.TRUE,ChoiceVisualState.classify(optionPixels(true),400,100));assertEquals(Boolean.FALSE,ChoiceVisualState.classify(optionPixels(false),400,100));}
+    @Test public void wrappedRectangularRowUsesLetterAndBothRules(){
+        int w=600,h=360;
+        for(boolean selected:new boolean[]{false,true}){
+            int[] p=new int[w*h];Arrays.fill(p,0xfffcfcfc);
+            for(int x=10;x<w-10;x++)p[6*w+x]=p[(h-7)*w+x]=selected?0xff0099ff:0xffebebeb;
+            for(int y=23;y<37;y++)for(int x=29;x<34;x++)p[y*w+x]=selected?0xff0099ff:0xff333333;
+            assertEquals(selected,ChoiceVisualState.classifyMarker(p,w,h,24,18,18,26));
+            Arrays.fill(p,(h-7)*w,(h-6)*w,0xffffffff);
+            assertNull(ChoiceVisualState.classifyMarker(p,w,h,24,18,18,26));
+        }
+    }
+    @Test public void contradictoryLetterOrOverlayIsNotAssumedUnselected(){
+        int[] p=optionPixels(false);
+        for(int y=0;y<8;y++)Arrays.fill(p,y*400,y*400+400,0xff0099ff);
+        assertNull(ChoiceVisualState.classifyMarker(p,400,100,15,30,25,40));
+        assertNull(ChoiceVisualState.classifyMarker(p,400,100,-5,30,25,40));
+    }
     @Test public void wrappedOptionUsesItsOwnCircleBounds(){
         int width=400,height=160,size=80,top=40;
         for(boolean selected:new boolean[]{false,true}){

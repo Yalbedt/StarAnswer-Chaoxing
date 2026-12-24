@@ -53,6 +53,9 @@ public final class ModelClient {
         }
         return new Request(url,body,headers);
     }
+    private static final class GeminiOutputLimit extends Exception {
+        GeminiOutputLimit() { super("Gemini 已达到输出长度上限，未使用截断的回答。"); }
+    }
     public static String read(String format,JSONObject json) throws Exception {
         StringBuilder out=new StringBuilder();
         switch(format){
@@ -66,8 +69,20 @@ public final class ModelClient {
             case "anthropic":
                 if(!"end_turn".equals(json.optString("stop_reason")))throw new Exception("回答未完整结束，未填答。");parts(json.getJSONArray("content"),"text",out);break;
             case "gemini":
+                JSONObject feedback = json.optJSONObject("promptFeedback");
+                if (feedback != null && !feedback.optString("blockReason").isEmpty())
+                    throw new Exception("Gemini 已拦截本次请求，未填答。");
                 JSONObject candidate=json.getJSONArray("candidates").getJSONObject(0);
-                if(!"STOP".equals(candidate.optString("finishReason")))throw new Exception("Gemini 回答未完成或被拦截，未填答。");
+                String finish = candidate.optString("finishReason");
+                JSONArray ratings = candidate.optJSONArray("safetyRatings");
+                if (ratings != null) for (int i=0; i<ratings.length(); i++) {
+                    JSONObject rating = ratings.optJSONObject(i);
+                    if (rating != null && rating.optBoolean("blocked"))
+                        throw new Exception("Gemini 已拦截本次回答，未填答。");
+                }
+                if ("MAX_TOKENS".equals(finish)) throw new GeminiOutputLimit();
+                if (!"STOP".equals(finish)) throw new Exception("Gemini 未返回完整答案，未填答。"
+                        + (finish.matches("[A-Z_]{1,48}") ? "（" + finish + "）" : ""));
                 JSONArray parts=candidate.getJSONObject("content").getJSONArray("parts");for(int i=0;i<parts.length();i++){JSONObject part=parts.getJSONObject(i);if(!part.optBoolean("thought"))out.append(part.optString("text"));}break;
             default:throw new Exception("接口格式不受支持。");
         }
@@ -78,7 +93,29 @@ public final class ModelClient {
         return solve(settings,question,null,cancel);
     }
     public String solve(JSONObject settings,Question question,VisionInput image,Net.Cancel cancel) throws Exception {
-        cancel.check();Request r=build(settings,question,image);Net.Reply reply=transport.send(r.url,"POST",r.headers,r.body,cancel);reply.ok();cancel.check();return question.validateAnswer(Question.parseAnswer(read(settings.getString("format"),reply.json())));
+        return solve(settings, question, image, cancel, null);
+    }
+
+    // Only sequential mode supplies a retry callback. Reuse the same provider, input and cap.
+    String solve(JSONObject settings, Question question, VisionInput image, Net.Cancel cancel,
+                 Runnable onTruncatedRetry) throws Exception {
+        cancel.check();
+        Request request = build(settings, question, image);
+        String format = settings.getString("format");
+        for (int attempt = 0; ; attempt++) {
+            cancel.check();
+            Net.Reply reply = transport.send(request.url, "POST", request.headers, request.body, cancel);
+            reply.ok();
+            cancel.check();
+            try {
+                String text = read(format, reply.json());
+                return question.validateAnswer(Question.parseAnswer(text));
+            } catch (GeminiOutputLimit truncated) {
+                if (attempt != 0 || onTruncatedRetry == null) throw truncated;
+                cancel.check();
+                onTruncatedRetry.run();
+            }
+        }
     }
     public Map<String,String> solveBatch(JSONObject settings,List<Question> questions,Net.Cancel cancel) throws Exception {
         cancel.check();Request request=buildBatch(settings,questions);Net.Reply reply=transport.send(request.url,"POST",request.headers,request.body,cancel);reply.ok();cancel.check();Map<String,String> answers=BatchAnswers.parse(questions,read(settings.getString("format"),reply.json()));cancel.check();return answers;

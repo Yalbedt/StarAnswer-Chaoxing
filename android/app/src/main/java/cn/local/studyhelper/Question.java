@@ -33,6 +33,11 @@ public final class Question {
     public JSONObject json() throws Exception {JSONObject result=new JSONObject().put("title",title).put("type",type).put("options",new JSONArray(options)).put("blankCount",blanks);if(visual())result.put("imageKey",imageKey);return result;}
     public static Question fromJson(JSONObject value) throws Exception {List<String> options=new ArrayList<>();JSONArray a=value.getJSONArray("options");for(int i=0;i<a.length();i++)options.add(a.getString(i));return new Question(value.getString("title"),value.getString("type"),options,value.optInt("blankCount"),value.optString("imageKey"));}
     public boolean visual(){return !imageKey.isEmpty();}
+    boolean repeatedOptions(){return choice()&&new HashSet<>(options).size()!=options.size();}
+    boolean matchesLabeledRow(int index,String marker,String body){
+        return index>=0&&index<options.size()&&String.valueOf((char)('A'+index)).equals(QuestionParser.optionLetter(marker))
+                &&QuestionParser.optionBody(marker).isEmpty()&&!clean(body).isEmpty()&&options.get(index).equals(clean(body));
+    }
     public boolean choice() { return type.equals("单选题") || type.equals("多选题") || type.equals("判断题"); }
     public String validateAnswer(String raw) throws Exception {
         String answer=(raw==null?"":raw).trim();
@@ -47,7 +52,12 @@ public final class Question {
             TreeSet<Character> letters=new TreeSet<>(); for(char ch:answer.toCharArray()){if(ch-'A'>=options.size())throw new Exception("答案包含页面上没有的选项。");letters.add(ch);}
             StringBuilder b=new StringBuilder();for(char ch:letters)b.append(ch);return b.toString();
         }
-        if(type.equals("填空题") && blanks>0 && answer.split("\\|",-1).length!=blanks)throw new Exception("答案数量与页面填空数量不一致，未执行填写。");
+        if(type.equals("填空题")) {
+            String[] parts=answer.split("\\|",-1);
+            if(blanks>0 && parts.length!=blanks)throw new Exception("答案数量与页面填空数量不一致，未执行填写。");
+            for(String part:parts)if(part.replaceAll("[\\s\\p{Z}\\u200B-\\u200D\\u2060\\uFEFF]","").isEmpty())
+                throw new Exception("填空答案有空项，未执行填写。");
+        }
         return answer;
     }
     public static Boolean truthValue(String text){String value=clean(text).toLowerCase(Locale.ROOT);if(Arrays.asList("对","正确","是","true","t","yes","√","✓").contains(value))return true;if(Arrays.asList("错","错误","否","false","f","no","×","✗").contains(value))return false;return null;}

@@ -6,6 +6,50 @@ import static org.junit.Assert.*;
 import java.util.*;
 
 public class BatchModelTest {
+    private static Net.Reply geminiReply(String reason, String letter, boolean blocked) throws Exception {
+        JSONObject part = new JSONObject().put("text", new JSONObject().put("answer",letter).toString());
+        JSONObject candidate = new JSONObject().put("finishReason",reason)
+                .put("safetyRatings", new JSONArray().put(new JSONObject().put("blocked",blocked)))
+                .put("content",new JSONObject().put("parts",new JSONArray().put(part)));
+        return new Net.Reply(200,new JSONObject().put("candidates",new JSONArray().put(candidate)).toString());
+    }
+    @Test public void onlyCompleteRetryCanBecomeAnAnswer() throws Exception {
+        List<String> bodies = new ArrayList<>();
+        int[] retries = {0};
+        ModelClient client = new ModelClient((u,m,h,b,c)->{
+            bodies.add(b);
+            return bodies.size()==1 ? geminiReply("MAX_TOKENS","A",false) : geminiReply("STOP","B",false);
+        });
+        assertEquals("B", client.solve(settings("gemini"),pair().get(0),null,new Net.Cancel(),()->retries[0]++));
+        assertEquals(1,retries[0]);
+        assertEquals(2,bodies.size());
+        assertEquals(bodies.get(0),bodies.get(1));
+    }
+    @Test public void repeatedTruncationStopsAndSingleSearchDoesNotRetry() throws Exception {
+        int[] calls = {0};
+        ModelClient client = new ModelClient((u,m,h,b,c)->{calls[0]++;return geminiReply("MAX_TOKENS","A",false);});
+        rejects(()->client.solve(settings("gemini"),pair().get(0),null,new Net.Cancel(),()->{}));
+        assertEquals(2,calls[0]);
+        rejects(()->client.solve(settings("gemini"),pair().get(0),new Net.Cancel()));
+        assertEquals(3,calls[0]);
+    }
+    @Test public void blockedOrUnknownFinishNeverRetries() throws Exception {
+        for (Net.Reply reply : Arrays.asList(geminiReply("SAFETY","C",false),geminiReply("OTHER","A",false),
+                geminiReply("MAX_TOKENS","A",true),geminiReply("STOP","A",true),
+                new Net.Reply(200,new JSONObject().put("promptFeedback",new JSONObject().put("blockReason","SAFETY")).toString()))) {
+            int[] calls = {0};
+            ModelClient client = new ModelClient((u,m,h,b,c)->{calls[0]++;return reply;});
+            rejects(()->client.solve(settings("gemini"),pair().get(0),null,new Net.Cancel(),()->fail("blocked retry")));
+            assertEquals(1,calls[0]);
+        }
+    }
+    @Test public void cancelledTruncationDoesNotSendSecondRequest() throws Exception {
+        Net.Cancel cancel = new Net.Cancel();
+        int[] calls = {0};
+        ModelClient client = new ModelClient((u,m,h,b,c)->{calls[0]++;return geminiReply("MAX_TOKENS","A",false);});
+        rejects(()->client.solve(settings("gemini"),pair().get(0),null,cancel,cancel::cancel));
+        assertEquals(1,calls[0]);
+    }
     interface Checked {void run() throws Exception;}
     static void rejects(Checked code) throws Exception {try{code.run();fail("Expected rejection");}catch(AssertionError error){throw error;}catch(Exception expected){}}
     static Question q(String title){return new Question(title,"单选题",Arrays.asList("候选甲","候选乙","候选丙"),0);}

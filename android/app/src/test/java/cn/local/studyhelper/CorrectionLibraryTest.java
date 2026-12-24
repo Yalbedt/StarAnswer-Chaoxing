@@ -18,6 +18,32 @@ public class CorrectionLibraryTest {
     static PublishedAnswers.Block block(Question q,PublishedAnswers.Field... fields){return new PublishedAnswers.Block(q,Arrays.asList(fields),7,false);}
     static PublishedAnswers.Field visible(String value){return new PublishedAnswers.Field(value,true);}
     static List<String> selected(JSONObject entry) throws Exception {List<String> values=new ArrayList<>();JSONArray array=entry.getJSONArray("selected");for(int i=0;i<array.length();i++)values.add(array.getString(i));return values;}
+    @Test public void restoreAcrossImportBoundaryAndCacheHitsPreserveRecordsAndUndo() throws Exception {
+        Memory source=new Memory();
+        CorrectionLibrary library=new CorrectionLibrary(source);
+        for(int batch=0;batch<2;batch++){
+            JSONArray records=new JSONArray();
+            for(int i=0;i<600;i++) records.put(new JSONObject().put("source","model").put("answer","A")
+                .put("question",q("测试题"+(batch*600+i)).json()));
+            String input=new JSONObject().put("schema","studyhelper.answer-library").put("version",1).put("records",records).toString();
+            assertEquals(600,library.importJson(input,"api").imported);
+        }
+        Memory restored=new Memory();
+        CorrectionLibrary fresh=new CorrectionLibrary(restored);
+        assertEquals(1200,fresh.importJson(library.exportJson(),"api").imported);
+        AnswerCache cache=new AnswerCache(restored);
+        JSONObject snapshot=restored.read();
+        int changes=restored.changes;
+        for(int i=0;i<1200;i++)assertEquals("A",AnswerCache.fromSnapshot(snapshot,q("测试题"+i),"api"));
+        assertEquals(changes,restored.changes);
+        assertTrue(fresh.canUndo());
+        cache.putAndRecordLast(q("测试题0"),"api","A");
+        assertEquals(1200,fresh.stats().getInt("modelCount"));
+        assertTrue(fresh.canUndo());
+        cache.put(q("新题"),"api","B",false);
+        assertEquals(1201,fresh.stats().getInt("modelCount"));
+        assertFalse(fresh.canUndo());
+    }
     @Test public void scanUsesOnlyUniqueVisibleExplicitCorrectAnswer() throws Exception {
         Question question=q("可见答案字段测试。");PublishedAnswers.Scan scan=PublishedAnswers.scan(Collections.singletonList(block(question,visible("我的答案：A"),visible("答案解析：这里的 B 只是解释。"),new PublishedAnswers.Field("正确答案：C",false),visible("正确答案：B"))));
         assertEquals(1,scan.total);assertEquals(1,scan.items.size());assertTrue(scan.skipped.isEmpty());assertEquals("B",scan.items.get(0).answer);assertEquals("A",scan.items.get(0).mine);assertTrue(scan.items.get(0).mineKnown);

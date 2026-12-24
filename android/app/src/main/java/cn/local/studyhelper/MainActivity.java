@@ -44,7 +44,9 @@ public final class MainActivity extends Activity {
     private TextView connection, permission, lastQuestion, apiStatus, modelSummaryText;
     private TextView edgeStatusBadge, edgeInstallHint, appStatusBadge;
     private TextView libModelCount, libManualCount, libPlatformCount;
-    private Switch autoFill, combineRequests, visionInput;
+    private Switch autoFill, combineRequests, visionInput, showOverlay;
+    private Button stopHiddenTask;
+    private CompoundButton volumeControl;
 
     private JSONArray presets = new JSONArray(), accountRows = new JSONArray(), modelRows = new JSONArray();
     private String selectedProvider = "deepseek", selectedApiPlatform = "deepseek", loadedBase = "", loadedKey = "", selectedAccount = "";
@@ -99,6 +101,7 @@ public final class MainActivity extends Activity {
         IntentFilter filter = new IntentFilter();
         filter.addAction(getPackageName() + ".AUTH_CHANGED");
         filter.addAction(getPackageName() + BrowserBridgeService.ACTION_CHANGED);
+        filter.addAction(getPackageName() + StudyService.ACTION_OVERLAY_CHANGED);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(stateChanged, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(stateChanged, filter);
     }
@@ -329,10 +332,36 @@ public final class MainActivity extends Activity {
         appCard.addView(UiKit.primaryButton(this, palette, "打开学习通 App", this::openLearning),
                 UiKit.fullWidth(this, 48, 12));
 
+        showOverlay = UiKit.toggle(this, palette, "显示悬浮窗");
+        showOverlay.setOnCheckedChangeListener((button, checked) -> {
+            if (checked == !StudyService.isOverlayHidden(this)) return;
+            StudyService.setOverlayHidden(this, !checked);
+            refreshStatusIndicators();
+        });
+        appCard.addView(showOverlay, UiKit.fullWidth(this, -2, 6));
+        appCard.addView(UiKit.text(this, "点「隐藏」后，右侧触摸区完全透明。轻点原位置恢复，上下拖动可移位。关闭此开关会停用触摸区。",
+                12, palette.subText, false), UiKit.fullWidth(this, -2, 0));
+        volumeControl = UiKit.toggle(this, palette, "音量键控制逐题填写");
+        volumeControl.setOnCheckedChangeListener((button, checked) -> {
+            if (checked == StudyService.volumeEnabled(this)) return;
+            StudyService.enableVolume(this, checked);
+            if (checked) toast("仅在学习通内短按音量＋开始、音量－停止。长按调音量。");
+        });
+        appCard.addView(volumeControl, UiKit.fullWidth(this, -2, 6));
+        appCard.addView(UiKit.text(this, "仅在学习通内生效。短按音量＋开始逐题填写，短按音量－停止。长按调音量。",
+                12, palette.subText, false), UiKit.fullWidth(this, -2, 0));
+        stopHiddenTask = UiKit.dangerButton(this, palette, "停止当前流程", () -> {
+            StudyService service = StudyService.connected();
+            if (service != null && service.hasActiveWork()) service.cancelCurrentWork();
+            refreshStatusIndicators();
+        });
+        stopHiddenTask.setVisibility(View.GONE);
+        appCard.addView(stopHiddenTask, UiKit.fullWidth(this, 44, 4));
+
         LinearLayout appRow1 = new LinearLayout(this);
         appRow1.addView(UiKit.tintedButton(this, palette, "开启无障碍与浮窗", this::accessibility),
                 UiKit.weight(this, 44, 1, 0, 4));
-        appRow1.addView(UiKit.secondaryButton(this, palette, "关闭助手浮窗", () -> {
+        appRow1.addView(UiKit.secondaryButton(this, palette, "关闭无障碍服务", () -> {
             StudyService service = StudyService.connected();
             if (service != null) service.disableSelf();
             refreshStatusIndicators();
@@ -607,7 +636,7 @@ public final class MainActivity extends Activity {
         LinearLayout notesCard = UiKit.card(this, palette);
         notesCard.addView(UiKit.text(this, "权限与使用范围", 15.5f, palette.text, true));
         notesCard.addView(UiKit.text(this,
-                "• 无障碍服务仅在你主动操作悬浮窗时读取学习通窗口文字与选项状态；不自动交卷、不点击提交。\n"
+                "• 无障碍服务仅在你主动操作悬浮窗或使用音量键快捷操作时读取学习通窗口文字与选项状态；不自动交卷、不点击提交。\n"
                         + "• Edge 浏览器连接仅监听本机 127.0.0.1:17361 并校验 64 位连接码，随时可一键停止。\n"
                         + "• 如 vivo / 小米等机型限制后台保活，请在系统应用设置中允许后台运行。",
                 12.5f, palette.subText, false), UiKit.fullWidth(this, -2, 6));
@@ -783,6 +812,10 @@ public final class MainActivity extends Activity {
 
         StudyService service = StudyService.connected();
         boolean appReady = service != null;
+        boolean hidden = StudyService.isOverlayHidden(this);
+        showOverlay.setChecked(!hidden);
+        volumeControl.setChecked(StudyService.volumeEnabled(this));
+        stopHiddenTask.setVisibility(hidden && appReady && service.hasActiveWork() ? View.VISIBLE : View.GONE);
         appStatusBadge.setText(appReady ? "无障碍已连接" : "需开启无障碍");
         appStatusBadge.setTextColor(appReady ? palette.ok : palette.warn);
         appStatusBadge.setBackground(UiKit.shape(appReady ? palette.okBg : palette.warnBg,
@@ -1105,7 +1138,7 @@ public final class MainActivity extends Activity {
     private void accessibility() {
         UiKit.dialog(this, palette)
                 .setTitle("开启读取与辅助操作权限")
-                .setMessage("助手会在你点击浮窗时读取学习通当前题目，必要时截屏并在本机识别；题目文字会发往你配置的模型服务；图片 / 公式识题另需允许发送本题裁图。开启辅助填写后，助手会检查并点选选项、写入输入框；主动开启逐题模式后，核对本题填写再进入下一题，可随时停止。服务只适配学习通，不会替你提交或交卷。\n\n同意后会打开系统无障碍设置，仍需你本人开启“星答”。")
+                .setMessage("助手会在你点击浮窗或使用音量键快捷操作时读取学习通当前题目，必要时截屏并在本机识别；题目文字会发往你配置的模型服务；图片 / 公式识题另需允许发送本题裁图。开启辅助填写后，助手会检查并点选选项、写入输入框；主动开启逐题模式后，核对本题填写再进入下一题，可随时停止。服务只适配学习通，不会替你提交或交卷。\n\n同意后会打开系统无障碍设置，仍需你本人开启“星答”。")
                 .setNegativeButton("暂不开启", null)
                 .setPositiveButton("同意并打开设置", (d, w) -> {
                     try {

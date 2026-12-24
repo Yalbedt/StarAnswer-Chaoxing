@@ -7,7 +7,12 @@ public final class AnswerCache {
     private final SettingsStore store;
     public AnswerCache(SettingsStore store){this.store=store;}
     public String get(Question question,String namespace) throws Exception {
-        JSONObject root=store.read();JSONObject corrections=root.optJSONObject("corrections"),cache=root.optJSONObject("answers");
+        return fromSnapshot(store.read(),question,namespace);
+    }
+    // Read the same immutable settings snapshot during batch planning. The
+    // service rechecks the live store immediately before locating each field.
+    static String fromSnapshot(JSONObject root,Question question,String namespace) throws Exception {
+        JSONObject corrections=root.optJSONObject("corrections"),cache=root.optJSONObject("answers");
         String key = question.identity();
         String correction = readEntry(question, corrections == null ? null : corrections.optJSONObject(key));
         if (correction != null) return correction;
@@ -45,8 +50,30 @@ public final class AnswerCache {
                 entry.put("selected", new JSONArray(question.selectedTexts(correction)));
             }
             String bucket="answers";JSONObject entries=root.optJSONObject(bucket);if(entries==null){entries=new JSONObject();root.put(bucket,entries);}
-            entries.put(namespace+":"+identity,entry);
-            while(entries.length()>1000){String oldest=null;long at=Long.MAX_VALUE;Iterator<String> keys=entries.keys();while(keys.hasNext()){String k=keys.next();JSONObject stored=entries.optJSONObject(k);long t=stored==null?0L:stored.optLong("at");if(t<at){at=t;oldest=k;}}if(oldest==null)break;entries.remove(oldest);}
+            String key=namespace+":"+identity;
+            JSONObject previous=entries.optJSONObject(key);
+            // Reads and unchanged replays must not refresh timestamps, replace
+            // import provenance or invalidate the user's undo state.
+            if(!effective[0].equals(readEntry(question,previous))) {
+                if(previous==null && entries.length()>=1000) {
+                    // Imported and manually corrected records have a source.
+                    // They are outside the evictable 1000-item model cache.
+                    String oldest=null;
+                    long at=Long.MAX_VALUE;
+                    int disposable=0;
+                    for(Iterator<String> keys=entries.keys();keys.hasNext();) {
+                        String k=keys.next();
+                        JSONObject stored=entries.optJSONObject(k);
+                        if(stored==null || stored.has("source") || !stored.has("question"))continue;
+                        disposable++;
+                        long t=stored.optLong("at");
+                        if(t<at){ at=t; oldest=k; }
+                    }
+                    if(oldest!=null && (disposable>=1000 || entries.length()>=CorrectionLibrary.MAX_ANSWERS))
+                        entries.remove(oldest);
+                }
+                if(previous!=null || entries.length()<CorrectionLibrary.MAX_ANSWERS) entries.put(key,entry);
+            }
             if(recordLast)root.put("lastQuestion",question.json()).put("lastAnswer",effective[0]).put("lastNamespace",namespace);
         });
         return effective[0];

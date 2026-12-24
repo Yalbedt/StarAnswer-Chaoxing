@@ -89,6 +89,37 @@ public final class QuestionParser {
     /** A leading English article such as "A student" is content, not an option marker. */
     public static String optionLetter(String text){String t=Question.clean(text);if(t.isEmpty())return null;char first=t.charAt(0);if(first>='Ａ'&&first<='Ｈ')first=(char)('A'+first-'Ａ');if(first<'A'||first>'H')return null;return t.length()==1||".．、:：)）".indexOf(t.charAt(1))>=0?String.valueOf(first):null;}
     public static String optionBody(String text){String t=Question.clean(text);return optionLetter(t)==null?t:t.substring(1).replaceFirst("^[.．、:：)）]+\\s*","");}
+    // WebView can expose individual subscript/superscript runs as separate nodes.
+    // Join touching runs within one proven option body, never across option rows.
+    static String inlineOption(List<Line> parts) {
+        if(parts.size()<2)return null;
+        StringBuilder text=new StringBuilder();
+        Line prev=null;
+        for(Line part:parts){
+            if(part.editable||part.text.isEmpty()||part.right<=part.left||part.bottom<=part.top)return null;
+            if(prev!=null){
+                int height=Math.min(prev.bottom-prev.top,part.bottom-part.top);
+                int overlap=Math.min(prev.bottom,part.bottom)-Math.max(prev.top,part.top);
+                int gap=part.left-prev.right;
+                if(overlap<height/3||part.left<=prev.left||gap < -height/3)return null;
+                if(gap>height/4)text.append(' ');
+            }
+            text.append(part.text);
+            prev=part;
+        }
+        return Question.clean(text.toString());
+    }
+
+    static boolean matchesSplitOption(int index,String expected,List<String> texts) {
+        if(index<0||index>=8||texts.size()<3)return false;
+        String letter=optionLetter(texts.get(0));
+        if(letter==null||letter.charAt(0)!='A'+index||!optionBody(texts.get(0)).isEmpty())return false;
+        for(int i=1;i<texts.size();i++){
+            if(Question.clean(texts.get(i)).isEmpty()||optionLetter(texts.get(i))!=null)return false;
+        }
+        return Question.clean(String.join(" ",texts.subList(1,texts.size()))).equals(Question.clean(expected));
+    }
+
     public static final class Line {
         public final String text; public final int left,top,right,bottom; public final boolean editable;
         public Line(String text,int left,int top,int right,int bottom,boolean editable){this.text=text==null?"":text.trim();this.left=left;this.top=top;this.right=right;this.bottom=bottom;this.editable=editable;}
@@ -113,6 +144,43 @@ public final class QuestionParser {
         for(Line line:lines)if(!used.contains(line))combined.add(line);combined.sort(Comparator.comparingInt((Line l)->l.top).thenComparingInt(l->l.left));return combined;
     }
     public static Question parse(List<Line> raw) throws Exception {return parse(raw,true);}
+    // Only for OCR fallback. Do not reinterpret ordinary native strings like "A型血".
+    static Question parseOcr(List<Line> raw) throws Exception {
+        try{return parse(raw,false);}
+        catch(IncompleteText initial){
+            List<Line> ordered=new ArrayList<>(raw);
+            ordered.sort(Comparator.comparingInt(l->l.top));
+            List<Line> rebuilt=new ArrayList<>();
+            int count=0, startX=0, firstHeight=0, bottom=0;
+            boolean headingSeen=false, stemSeen=false, footer=false;
+            for(Line line:ordered){
+                String text=Question.clean(line.text);
+                if(isHeading(text)){headingSeen=true;rebuilt.add(line);continue;}
+                if(!headingSeen||text.isEmpty()){rebuilt.add(line);continue;}
+                if(!stemSeen&&count==0&&text.matches("^[A-HＡ-Ｈ]?(?:取消)?标记[)）]?$"))continue;
+                if(text.matches("^(上一题|下一题|交卷|提交|答题卡|保存).*"))footer=true;
+                if(footer){rebuilt.add(line);continue;}
+                if(text.matches("^[A-HＡ-Ｈ]\\p{IsHan}.*")){
+                    int mark=text.charAt(0);
+                    int index=mark>='Ａ'?mark-'Ａ':mark-'A';
+                    if(!stemSeen||index!=count||line.bottom<=line.top||line.top<bottom||line.editable)throw initial;
+                    if(count==0){startX=line.left;firstHeight=line.bottom-line.top;}
+                    if(Math.abs(startX-line.left)>firstHeight)throw initial;
+                    bottom=line.bottom;
+                    rebuilt.add(new Line((char)('A'+count)+". "+text.substring(1),line.left,line.top,line.right,line.bottom,false));
+                    count++;
+                }else{
+                    if(count>0)throw initial;
+                    if(text.length()>1)stemSeen=true;
+                    rebuilt.add(line);
+                }
+            }
+            if(count<3)throw initial;
+            Question q=parse(rebuilt,false);
+            if(!q.choice()||q.options.size()!=count)throw initial;
+            return q;
+        }
+    }
     public static Question parse(List<Line> raw,boolean requireInputs) throws Exception {
         List<Line> lines=ordered(raw);
         List<String> texts=new ArrayList<>();int inputs=0;for(Line line:lines){if(line.editable){inputs++;continue;}String text=Question.clean(line.text);if(text.isEmpty())continue;if(texts.isEmpty()||!texts.get(texts.size()-1).equals(text))texts.add(text);}

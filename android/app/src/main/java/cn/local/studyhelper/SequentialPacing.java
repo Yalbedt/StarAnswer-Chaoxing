@@ -18,6 +18,7 @@ public final class SequentialPacing {
         private final long started;
         private String failure = "";
         private int repeats;
+        private long retryOcrAt;
 
         PageWait(long now) { started = now; }
 
@@ -31,7 +32,17 @@ public final class SequentialPacing {
             return repeats >= 3;
         }
 
+        // Three identical OCR failures can come from a single old frame during a WebView
+        // transition. Keep polling native content until the existing page deadline.
+        void ocrFailure(String message, long now) {
+            boolean stalled = repeatedFailure(message);
+            retryOcrAt = stalled ? started + NEXT_TIMEOUT_MS : now + SCREENSHOT_MIN_INTERVAL_MS;
+        }
+
+        boolean waitForNative(long now) { return now < retryOcrAt; }
+
         void observed() {
+            retryOcrAt = 0;
             failure = "";
             repeats = 0;
         }
@@ -41,7 +52,9 @@ public final class SequentialPacing {
         }
     }
     public static final int NEXT_NATIVE_RETRY_ATTEMPTS = 3;
-    public static final int OCR_GRACE_POLLS = 6;
+    // Wait for native content after Next before OCRing the previous animation frame.
+    // Each poll still accepts usable native nodes immediately.
+    public static final int OCR_GRACE_POLLS = 10;
 
     public static final long OPTION_MULTI_TAP_GAP_MS = 90L;
     public static final long OPTION_VERIFY_DELAY_NATIVE_MS = 160L;
@@ -52,6 +65,23 @@ public final class SequentialPacing {
     public static final long SCROLL_SETTLE_INTERVAL_MS = 200L;
 
     private static volatile long lastScreenshotSuccessAtMs = 0L;
+    private static volatile boolean conservativeWindowPacing;
+
+    static long optionScreenshotDelay(long now,boolean window) {
+        return optionScreenshotDelay(now,lastScreenshotSuccessAtMs,window,conservativeWindowPacing);
+    }
+
+    static long optionScreenshotDelay(long now,long last,boolean window,boolean limited) {
+        if(!window||limited)return remainingScreenshotDelayMs(now,last);
+        if(last<=0L||now<last)return 0;
+        return Math.max(0L,420L-(now-last));
+    }
+
+    static void windowRateLimited(){conservativeWindowPacing=true;}
+    static final int MAX_STYLE_RETRIES=2;
+    static boolean optionWindowCapture(int sdk,int failures){
+        return sdk>=34 && failures<MAX_STYLE_RETRIES;
+    }
 
     public static void recordScreenshotSuccess(long nowMs) {
         if (nowMs > 0L) lastScreenshotSuccessAtMs = nowMs;

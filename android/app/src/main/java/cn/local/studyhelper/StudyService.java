@@ -1,6 +1,8 @@
 package cn.local.studyhelper;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.media.AudioManager;
 import android.accessibilityservice.GestureDescription;
 import android.content.*;
 import android.graphics.*;
@@ -23,7 +25,7 @@ public final class StudyService extends AccessibilityService {
     private static WeakReference<StudyService> connected=new WeakReference<>(null);
     public static StudyService connected(){return connected.get();}
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private WindowManager windows;private LinearLayout panel,body;private TextView titleView,status,answerView,logText;private ScrollView logPane;private View statusDot;private Button run,stop,inspect,sequence,themePill,logsBtn,foldBtn,fillBtn,menuBtn;
+    private WindowManager windows;private LinearLayout panel,body;private TextView titleView,status,answerView,logText;private ScrollView logPane;private View statusDot;private Button run,stop,inspect,sequence,themePill,logsBtn,foldBtn,hideBtn,fillBtn,menuBtn;
     private AppThemePalette overlayPalette=AppThemePalette.LIGHT;private String overlayThemeMode=AppThemePalette.MODE_AUTO;
     private WindowManager.LayoutParams layout;private TextRecognizer recognizer;private StudyApp app;
     private Net.Cancel cancellation=new Net.Cancel();private long epoch;private boolean working,collapsed,takingScreenshot,takingGesture,inspectionOnly,currentFromBatch,batchRunning,batchFilling;
@@ -35,6 +37,12 @@ public final class StudyService extends AccessibilityService {
     private String reviewFingerprint="";private List<ScreenReader.ReviewTarget> reviewTargets=Collections.emptyList();private final Map<String,PublishedAnswers.Item> reviewItems=new LinkedHashMap<>();private int reviewFailures,reviewFailedStreak,reviewBaseSkipped;
     private Question current;private String currentAnswer,namespace;private boolean currentFromNodes;
     private final ServiceBootstrap bootstrap=new ServiceBootstrap();
+    private final VolumeShortcut volumeShortcut=new VolumeShortcut();
+    private boolean volumeFiltering, docked;
+    private LinearLayout content;
+    private static final int EDGE_HIT_DP=32;
+    private Button edgeTab;
+    private int fullX,fullY;
     private String lastStateSource="",lastVisualStates="";private boolean preparingWork,menuVisible;
     private boolean sequential,sequentialAdvancing,nextUsedNativeClick,nextRetriedTap,nextTapFallbackTriggered,sessionPrefersTapForNext,sessionPrefersTapForOption;private long sequentialQuestionEpoch,sequentialInitialStatesEpoch;private int sequentialVerified,sequentialPreserved,foregroundMisses;private String sequentialPosition="",sequentialIdentity="",sequentialInitialSnapshot="";private List<Boolean> sequentialInitialStates;private SequentialGuard sequentialGuard;private SequentialViewport sequentialViewport;
     private boolean nativeViewportMode,searchOnly,explicitReplace;private long nativeViewportEpoch;private Question nativeViewportQuestion;private String nativeViewportPosition="";private int singleCacheHits;private final java.util.concurrent.atomic.AtomicInteger singleModelRequests=new java.util.concurrent.atomic.AtomicInteger();
@@ -51,9 +59,99 @@ public final class StudyService extends AccessibilityService {
             try{windows=(WindowManager)getSystemService(WINDOW_SERVICE);createPanel();handler.post(watchForeground);}
             catch(Exception|LinkageError error){ServiceHealth.failure(this,error);if(panel!=null&&windows!=null&&panel.isAttachedToWindow())windows.removeView(panel);panel=null;throw error;}
         });
+        if(ready)configureVolumeKeys();
         ServiceHealth.state(this,bootstrap.state().name(),bootstrap.detail());return ready;
     }
-    public String connectionDetail(){return bootstrap.detail();}
+    public String connectionDetail(){
+        if(bootstrap.ready() && isOverlayHidden(this))return "浮窗已隐藏，无障碍仍已连接。打开下方开关即可恢复。";
+        if(bootstrap.ready() && docked)return "浮窗已隐藏。轻点学习通右边缘原位置恢复，或将下方开关关掉再打开。";
+        return bootstrap.detail();
+    }
+    boolean hasActiveWork(){return working || preparingWork;}
+    private static SharedPreferences overlayPrefs(Context context){
+        return context.getSharedPreferences("overlay",Context.MODE_PRIVATE);
+    }
+    static boolean isOverlayHidden(Context context){
+        return overlayPrefs(context).getBoolean("off",false);
+    }
+    static void setOverlayHidden(Context context,boolean hidden){
+        overlayPrefs(context).edit().putBoolean("off",hidden).putBoolean("docked",false).remove("hidden").apply();
+        StudyService service=connected();
+        if(service!=null && service.panel!=null){
+            if(!hidden)service.setDocked(false);
+            service.refreshPanelVisibility(!hidden && service.learningWindowPresent());
+        }
+    }
+    static final String ACTION_OVERLAY_CHANGED=".OVERLAY_CHANGED";
+    private void notifyOverlayChanged(){
+        sendBroadcast(new Intent(getPackageName()+ACTION_OVERLAY_CHANGED).setPackage(getPackageName()));
+    }
+    private void hidePanel(){
+        setDocked(true);
+    }
+    private int clampEdge(int y){
+        return OverlayVisibilityPolicy.edgeY(y,getResources().getDisplayMetrics().heightPixels,dp(EDGE_HIT_DP),dp(36));
+    }
+    private void setDocked(boolean value){
+        if(docked==value)return;
+        docked=value;
+        SharedPreferences prefs=overlayPrefs(this);
+        prefs.edit().putBoolean("docked",value).remove("hidden").apply();
+        if(value){
+            fullX=layout.x;fullY=layout.y;
+            layout.gravity=Gravity.TOP|Gravity.END;
+            layout.width=dp(EDGE_HIT_DP);layout.x=0;
+            layout.y=clampEdge(prefs.getInt("edgeY",Math.max(dp(130),fullY)));
+        }else{
+            layout.gravity=Gravity.TOP|Gravity.START;
+            layout.width=Math.min(dp(320),getResources().getDisplayMetrics().widthPixels-dp(24));
+            layout.x=Math.max(0,Math.min(fullX,getResources().getDisplayMetrics().widthPixels-layout.width));
+            layout.y=Math.max(0,Math.min(fullY,getResources().getDisplayMetrics().heightPixels-dp(80)));
+        }
+        content.setVisibility(value?View.GONE:View.VISIBLE);
+        edgeTab.setVisibility(value?View.VISIBLE:View.GONE);
+        panel.setElevation(dp(value?0:12));
+        applyOverlayTheme();
+        if(panel.isAttachedToWindow())windows.updateViewLayout(panel,layout);
+        notifyOverlayChanged();
+    }
+    private void createEdgeTab(){
+        edgeTab=compactOverlayBtn("",13,true,()->setDocked(false));
+        edgeTab.setPadding(0,0,0,0);
+        // Keep the original touch target without drawing a fill, outline or pressed ripple.
+        edgeTab.setBackgroundColor(Color.TRANSPARENT);
+        edgeTab.setForeground(null);
+        edgeTab.setDefaultFocusHighlightEnabled(false);
+        edgeTab.setElevation(0f);
+        edgeTab.setContentDescription("星答，点按恢复浮窗，上下拖动调整位置");
+        edgeTab.setVisibility(View.GONE);
+        edgeTab.setOnTouchListener(new View.OnTouchListener(){
+            final int slop=ViewConfiguration.get(StudyService.this).getScaledTouchSlop();
+            float startY;int origin;boolean dragged;
+            @Override public boolean onTouch(View v,MotionEvent e){
+                switch(e.getActionMasked()){
+                    case MotionEvent.ACTION_DOWN:
+                        startY=e.getRawY();origin=layout.y;dragged=false;v.setPressed(true);break;
+                    case MotionEvent.ACTION_MOVE:
+                        int dy=Math.round(e.getRawY()-startY);
+                        if(Math.abs(dy)>slop)dragged=true;
+                        if(dragged){
+                            v.setPressed(false);layout.y=clampEdge(origin+dy);
+                            windows.updateViewLayout(panel,layout);
+                        }
+                        break;
+                    case MotionEvent.ACTION_UP:
+                        v.setPressed(false);
+                        if(dragged)overlayPrefs(StudyService.this).edit().putInt("edgeY",layout.y).apply();
+                        else v.performClick();
+                        break;
+                    case MotionEvent.ACTION_CANCEL:v.setPressed(false);break;
+                }
+                return true;
+            }
+        });
+        panel.addView(edgeTab,new LinearLayout.LayoutParams(-1,dp(EDGE_HIT_DP)));
+    }
     private TextRecognizer recognizer(){if(recognizer==null)recognizer=TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());return recognizer;}
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int size){TextView v=new TextView(this);v.setText(value);v.setTextSize(size);v.setTextColor(Color.rgb(28,42,64));return v;}
@@ -74,7 +172,7 @@ public final class StudyService extends AccessibilityService {
     private void applyOverlayTheme(){
         AppThemePalette p=overlayPalette;
         if(panel==null)return;
-        panel.setBackground(UiKit.shape(p.overlayBg,p.border,dp(1),dp(collapsed?99:18)));
+        panel.setBackground(docked?null:UiKit.shape(p.overlayBg,p.border,dp(1),dp(collapsed?99:18)));
         if(titleView!=null)titleView.setTextColor(p.text);
         if(status!=null)status.setTextColor(p.muted);
         if(answerView!=null){
@@ -91,6 +189,10 @@ public final class StudyService extends AccessibilityService {
         if(logsBtn!=null){
             logsBtn.setTextColor(p.subText);
             logsBtn.setBackground(UiKit.ripple(p.subBg,p.border,dp(1),dp(8),p.ripple));
+        }
+        if(hideBtn!=null){
+            hideBtn.setTextColor(p.subText);
+            hideBtn.setBackground(UiKit.ripple(p.subBg,p.border,dp(1),dp(8),p.ripple));
         }
         if(foldBtn!=null){
             foldBtn.setTextColor(p.badgeText);
@@ -122,7 +224,12 @@ public final class StudyService extends AccessibilityService {
     private void createPanel(){
         overlayThemeMode=AppThemePalette.savedMode(app.store);
         overlayPalette=AppThemePalette.resolve(overlayThemeMode,AppThemePalette.isSystemDark(this));
-        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),dp(10),dp(12),dp(11));
+        panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        docked=false;
+        content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12),dp(10),dp(12),dp(11));
+        panel.addView(content,new LinearLayout.LayoutParams(-1,-2));
+        createEdgeTab();
         panel.setElevation(dp(12));
 
         LinearLayout top=new LinearLayout(this);top.setGravity(Gravity.CENTER_VERTICAL);
@@ -130,6 +237,8 @@ public final class StudyService extends AccessibilityService {
         LinearLayout.LayoutParams dotLp=new LinearLayout.LayoutParams(dp(8),dp(8));dotLp.rightMargin=dp(7);
         top.addView(statusDot,dotLp);
         titleView=UiKit.text(this,"星答 · "+UiKit.appVersionLabel(this),13.5f,overlayPalette.text,true);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         top.addView(titleView,new LinearLayout.LayoutParams(0,dp(34),1));
         themePill=compactOverlayBtn("◐",12,true,()->{
             overlayThemeMode=AppThemePalette.nextMode(overlayThemeMode);
@@ -146,12 +255,17 @@ public final class StudyService extends AccessibilityService {
         foldBtn=compactOverlayBtn("收起",11.5f,true,null);
         foldBtn.setOnClickListener(v->{collapsed=!collapsed;body.setVisibility(collapsed?View.GONE:View.VISIBLE);foldBtn.setText(collapsed?"展开":"收起");applyOverlayTheme();});
         top.addView(foldBtn,new LinearLayout.LayoutParams(dp(48),dp(32)));
-        panel.addView(top);
+        hideBtn=compactOverlayBtn("隐藏",11.5f,false,this::hidePanel);
+        hideBtn.setPadding(dp(3),0,dp(3),0);
+        LinearLayout.LayoutParams hideLp=new LinearLayout.LayoutParams(dp(44),dp(32));
+        hideLp.leftMargin=dp(4);
+        top.addView(hideBtn,hideLp);
+        content.addView(top);
 
         final float[] touch=new float[4];
         titleView.setOnTouchListener((v,event)->{if(event.getAction()==MotionEvent.ACTION_DOWN){touch[0]=layout.x;touch[1]=layout.y;touch[2]=event.getRawX();touch[3]=event.getRawY();return true;}if(event.getAction()==MotionEvent.ACTION_MOVE){layout.x=Math.max(0,Math.min(getResources().getDisplayMetrics().widthPixels-layout.width,(int)(touch[0]+event.getRawX()-touch[2])));layout.y=Math.max(0,Math.min(getResources().getDisplayMetrics().heightPixels-dp(80),(int)(touch[1]+event.getRawY()-touch[3])));windows.updateViewLayout(panel,layout);return true;}if(event.getAction()==MotionEvent.ACTION_UP){v.performClick();return true;}return false;});
 
-        body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);panel.addView(body);
+        body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);content.addView(body);
         status=UiKit.text(this,"请打开学习通单题作答页，点「逐题填写 → 下一题」。",11.5f,overlayPalette.muted,false);status.setMaxLines(4);
         LinearLayout.LayoutParams stLp=new LinearLayout.LayoutParams(-1,-2);stLp.topMargin=dp(4);body.addView(status,stLp);
         answerView=UiKit.text(this,"",13.5f,overlayPalette.ok,true);answerView.setMaxLines(5);answerView.setPadding(dp(9),dp(6),dp(9),dp(6));
@@ -181,10 +295,34 @@ public final class StudyService extends AccessibilityService {
         LinearLayout.LayoutParams lpLog=new LinearLayout.LayoutParams(-1,dp(156));lpLog.topMargin=dp(8);body.addView(logPane,lpLog);logPane.setVisibility(View.GONE);
 
         applyOverlayTheme();
-        layout=new WindowManager.LayoutParams(Math.min(dp(320),getResources().getDisplayMetrics().widthPixels-dp(24)),WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);layout.gravity=Gravity.TOP|Gravity.START;layout.x=dp(12);layout.y=dp(90);windows.addView(panel,layout);panel.setVisibility(View.GONE);
+        layout=new WindowManager.LayoutParams(Math.min(dp(320),getResources().getDisplayMetrics().widthPixels-dp(24)),WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);layout.gravity=Gravity.TOP|Gravity.START;layout.x=dp(12);layout.y=dp(90);panel.setVisibility(View.GONE);
+        SharedPreferences prefs=overlayPrefs(this);
+        // 0.3.16 had a single "hidden" state with no in-app way back.
+        if(prefs.getBoolean("docked",prefs.getBoolean("hidden",false)))setDocked(true);
+        windows.addView(panel,layout);
         try{if(app.store.read().optBoolean("taskInterrupted"))message("上次处理被中断，完整答案缓存已保留。核对页面后可再次开始逐题，已有缓存会继续使用。");}catch(Exception error){ServiceHealth.failure(this,error);}
     }
-    private void setPanelVisibility(int visibility){if(panel!=null&&panel.getVisibility()!=visibility)panel.setVisibility(visibility);}
+    private void refreshPanelVisibility(boolean learningVisible){
+        if(panel==null)return;
+        int visibility;
+        OverlayVisibilityPolicy.PanelState state=OverlayVisibilityPolicy.panelState(
+                isOverlayHidden(this),learningVisible,takingScreenshot&&!docked,takingGesture);
+        // Accessibility overlays are trusted windows. Let injected touches through without
+        // removing their surface, changing focus or replaying window animations.
+        int mask=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        int flags=state==OverlayVisibilityPolicy.PanelState.PASS_THROUGH?layout.flags|mask:layout.flags&~mask;
+        if(flags!=layout.flags){
+            layout.flags=flags;
+            if(panel.isAttachedToWindow())windows.updateViewLayout(panel,layout);
+        }
+        switch(state){
+            case PASS_THROUGH:
+            case VISIBLE: visibility=View.VISIBLE;break;
+            case TEMPORARILY_INVISIBLE: visibility=View.INVISIBLE;break;
+            default: visibility=View.GONE;
+        }
+        if(panel.getVisibility()!=visibility)panel.setVisibility(visibility);
+    }
     private Rect panelBoundsOnScreen(){
         if(panel==null||panel.getVisibility()!=View.VISIBLE||panel.getWidth()<=0||panel.getHeight()<=0)return null;
         int[] loc=new int[2];panel.getLocationOnScreen(loc);
@@ -212,7 +350,7 @@ public final class StudyService extends AccessibilityService {
         }catch(RuntimeException ignored){}
         return false;
     }
-    private final Runnable watchForeground=new Runnable(){@Override public void run(){if(panel==null)return;try{if(menuVisible)return;boolean allowed=learningWindowPresent();if(allowed){foregroundMisses=0;setPanelVisibility((takingScreenshot||takingGesture)?View.INVISIBLE:View.VISIBLE);}else{foregroundMisses++;if(foregroundMisses>=2){setPanelVisibility(View.GONE);if(working||preparingWork)stopWork();}}}catch(RuntimeException error){ServiceHealth.failure(StudyService.this,error);stopWork();setPanelVisibility(View.GONE);}finally{handler.postDelayed(this,1000);}}};
+    private final Runnable watchForeground=new Runnable(){@Override public void run(){if(panel==null)return;try{if(menuVisible || (isOverlayHidden(StudyService.this) && !hasActiveWork()))return;boolean allowed=learningWindowPresent();if(allowed){foregroundMisses=0;refreshPanelVisibility(true);}else{foregroundMisses++;if(foregroundMisses>=2){refreshPanelVisibility(false);if(working||preparingWork)stopWork();}}}catch(RuntimeException error){ServiceHealth.failure(StudyService.this,error);stopWork();refreshPanelVisibility(false);}finally{handler.postDelayed(this,1000);}}};
     private AccessibilityNodeInfo foreground(){AccessibilityNodeInfo root=getRootInActiveWindow();return root!=null&&ScreenReader.PACKAGE.contentEquals(root.getPackageName()==null?"":root.getPackageName())?root:null;}
     private AccessibilityNodeInfo freshForeground(){if(Build.VERSION.SDK_INT>=33)clearCache();AccessibilityNodeInfo root=foreground();if(root!=null&&Build.VERSION.SDK_INT<33&&!root.refresh())return null;return root;}
     private ScreenReader.Frame frame() throws Exception {return ScreenReader.capture(freshForeground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);}
@@ -224,7 +362,7 @@ public final class StudyService extends AccessibilityService {
         if(working||preparingWork){message("请先停止当前流程，再使用其他功能。");return;}PopupMenu menu=new PopupMenu(this,anchor);String[] names={"预览当前页题目","仅获取当前题答案","当前页搜题并填写（试用）","当前页搜题（只显示答案）","填答当前页缓存","重填当前页","OCR 当前题（只识别）","OCR 当前页预览","预览本题裁图","答案与纠正库","设置与模型连接","运行日志","导入已公布答案"};int[] ids={0,10,14,1,2,3,4,9,13,5,6,7,8};for(int i=0;i<names.length;i++)menu.getMenu().add(0,ids[i],0,names[i]);menu.setOnMenuItemClickListener(item->{int selected=item.getItemId();long stamp=epoch;menu.dismiss();handler.postDelayed(()->dispatchMore(selected,stamp,0),150);return true;});menu.setOnDismissListener(m->menuVisible=false);try{menuVisible=true;menu.show();}catch(RuntimeException error){menuVisible=false;message(safeMessage(error));}
     }
     private void dispatchMore(int selected,long stamp,int attempts){
-        if(stamp!=epoch||working||preparingWork)return;if(foreground()==null){if(attempts<6)handler.postDelayed(()->dispatchMore(selected,stamp,attempts+1),150);else message("请回到学习通后重新选择功能。");return;}try{switch(selected){
+        if(stamp!=epoch||working||preparingWork||docked||isOverlayHidden(this))return;if(foreground()==null){if(attempts<6)handler.postDelayed(()->dispatchMore(selected,stamp,attempts+1),150);else message("请回到学习通后重新选择功能。");return;}try{switch(selected){
             case 0:ScreenReader.Page preview=ScreenReader.page(freshForeground());if(preview.entries.isEmpty()){startBatch(BatchMode.OCR_PREVIEW);break;}List<Question> questions=new ArrayList<>();for(ScreenReader.Entry entry:preview.entries)questions.add(entry.question);app.previewQuestions=Collections.unmodifiableList(questions);startActivity(new Intent(this,RuntimePanelActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));break;
             case 10:beginProtected(()->startSingleInternal(false,true));break;
             case 14:startBatch();break;
@@ -240,7 +378,12 @@ public final class StudyService extends AccessibilityService {
         if(working||preparingWork)return;preparingWork=true;long requested=++epoch;run.setEnabled(false);inspect.setEnabled(false);sequence.setEnabled(false);stop.setEnabled(true);message("正在准备当前任务的运行通知…");
         try{WorkService.begin(this,()->{if(requested!=epoch||!preparingWork)return;preparingWork=false;try{app.store.change(r->r.put("taskInterrupted",true));action.run();if(!working)endProtection();}catch(Exception error){stopWork();message(safeMessage(error));}},error->{if(requested==epoch||preparingWork){stopWork();message(error);}else if(!working)message(error);});}catch(Exception error){preparingWork=false;run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);message(safeMessage(error));}
     }
-    private void endProtection(){WorkService.end(this);try{app.store.change(r->r.put("taskInterrupted",false));}catch(Exception error){ServiceHealth.failure(this,error);}}
+    private void endProtection(){
+        if(takingGesture||takingScreenshot){
+            takingGesture=false;takingScreenshot=false;
+            refreshPanelVisibility(learningWindowPresent());
+        }
+        WorkService.end(this);if(isOverlayHidden(this))notifyOverlayChanged();try{app.store.change(r->r.put("taskInterrupted",false));}catch(Exception error){ServiceHealth.failure(this,error);}}
     public void cancelCurrentWork(){stopWork();}
     private void done(long job,String text){if(!active(job))return;if(batchRunning&&batchFilling){finishBatchItem(job,false,text);return;}working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;endProtection();run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);message(text);}
     private void filled(long job,String text){if(sequential){if(!sequentialAdvancing){sequentialVerified++;sequenceNext(job,text);}}else if(batchRunning&&batchFilling)finishBatchItem(job,true,text);else done(job,text);}
@@ -266,7 +409,7 @@ public final class StudyService extends AccessibilityService {
             if(needsVisualCapture(frame)){captureVisual(job,frame.question.type,next->startSequenceFrame(job,next),error->done(job,error));return;}
             String position=ocrPosition.isEmpty() ? ScreenReader.position(freshForeground(),
                     getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels) : ocrPosition;
-            String identity=frame.question.snapshot();
+            String identity=SequentialGuard.occurrence(frame.question.snapshot(),position,frame.lines);
             sequentialGuard.begin(identity,SequentialGuard.parsePosition(position));
             sequenceQuestion(job,frame,position,identity);
         }catch(Exception error){done(job,safeMessage(error));}
@@ -283,7 +426,12 @@ public final class StudyService extends AccessibilityService {
     }
     private void prepareNativeViewport(long job,Question source,String position){
         if(!source.visual()){currentVisualTarget=null;currentVision=null;currentVisionQuestion="";currentVisionSource="";}
-        nativeViewportMode=true;nativeViewportQuestion=source;nativeViewportPosition=position;long token=++nativeViewportEpoch;sequentialViewport=new SequentialViewport(this,handler,source,()->{try{return nativeFrame();}catch(Exception error){throw new IllegalStateException(safeMessage(error),error);}},()->active(job)&&nativeViewportMode&&token==nativeViewportEpoch,busy->{if(active(job)&&nativeViewportMode&&token==nativeViewportEpoch){takingGesture=busy;setPanelVisibility(busy?View.INVISIBLE:(learningWindowPresent()?View.VISIBLE:View.GONE));}},this::panelBoundsOnScreen);
+        nativeViewportMode=true;nativeViewportQuestion=source;nativeViewportPosition=position;long token=++nativeViewportEpoch;sequentialViewport=new SequentialViewport(this,handler,source,()->{try{return nativeFrame();}catch(Exception error){throw new IllegalStateException(safeMessage(error),error);}},()->active(job)&&nativeViewportMode&&token==nativeViewportEpoch,busy->{if(active(job)&&nativeViewportMode&&token==nativeViewportEpoch){takingGesture=busy;refreshPanelVisibility(busy||learningWindowPresent());}},
+                this::panelBoundsOnScreen,()->docked?null:panelBoundsOnScreen(),capturing->{
+                    if(active(job)&&nativeViewportMode&&token==nativeViewportEpoch){
+                        takingScreenshot=capturing;refreshPanelVisibility(capturing||learningWindowPresent());
+                    }
+                });
     }
     private void sequenceQuestion(long job,ScreenReader.Frame frame,String position,String identity){
         if (!active(job) || !sequential) return;
@@ -316,7 +464,7 @@ public final class StudyService extends AccessibilityService {
         } catch(Exception error){done(job,safeMessage(error));}
     }
     private void useCachedAnswer(long job,Question question,Runnable miss,boolean forceFill){
-        Net.Cancel token=cancellation;app.worker.execute(()->{try{token.check();JSONObject settings=app.store.read();String provider=settings.optString("provider","deepseek"),scope;if("chatgpt".equals(provider))scope="chatgpt:"+settings.optString("activeAccount")+":"+settings.optString("chatgptModel");else{JSONObject profiles=settings.optJSONObject("apiProfiles"),profile=profiles==null?null:profiles.optJSONObject(provider);scope=profile==null?"local":new ModelClient(new RetryTransport(Net.HTTP)).namespace(profile);}boolean fill=forceFill||explicitReplace||sequential||(!searchOnly&&settings.optBoolean("autoFill",true));String answer=app.cache.get(question,scope);token.check();if(answer==null){handler.post(()->{if(active(job))miss.run();});return;}String checked=question.validateAnswer(answer);app.store.change(r->r.put("lastQuestion",question.json()).put("lastAnswer",checked).put("lastNamespace",scope));handler.post(()->{if(!active(job))return;try{matching();singleCacheHits++;currentAnswer=checked;namespace=scope;answerView.setText("缓存答案："+checked);if(fill){message("命中缓存，正在核对本题并填写…");apply(job,0);}else done(job,"缓存答案已就绪，可点“填写当前答案”。");}catch(Exception error){done(job,safeMessage(error));}});}catch(Exception error){handler.post(()->done(job,safeMessage(error)));}});
+        Net.Cancel token=cancellation;app.worker.execute(()->{try{token.check();JSONObject settings=app.store.read();String provider=settings.optString("provider","deepseek"),scope;if("chatgpt".equals(provider))scope="chatgpt:"+settings.optString("activeAccount")+":"+settings.optString("chatgptModel");else{JSONObject profiles=settings.optJSONObject("apiProfiles"),profile=profiles==null?null:profiles.optJSONObject(provider);scope=profile==null?"local":new ModelClient(new RetryTransport(Net.HTTP)).namespace(profile);}boolean fill=forceFill||explicitReplace||sequential||(!searchOnly&&settings.optBoolean("autoFill",true));String answer=question.repeatedOptions()?null:app.cache.get(question,scope);token.check();if(answer==null){handler.post(()->{if(active(job))miss.run();});return;}String checked=question.validateAnswer(answer);app.store.change(r->r.put("lastQuestion",question.json()).put("lastAnswer",checked).put("lastNamespace",scope));handler.post(()->{if(!active(job))return;try{matching();singleCacheHits++;currentAnswer=checked;namespace=scope;answerView.setText("缓存答案："+checked);if(fill){message("命中缓存，正在核对本题并填写…");apply(job,0);}else done(job,"缓存答案已就绪，可点“填写当前答案”。");}catch(Exception error){done(job,safeMessage(error));}});}catch(Exception error){handler.post(()->done(job,safeMessage(error)));}});
     }
     private void validateSequenceStates(List<Boolean> states) throws Exception {if(states==null||states.size()!=current.options.size()||states.contains(null))throw new Exception("选项状态未完整核对，已暂停；不会进入下一题。");}
     private void sequenceNext(long job,String detail){
@@ -350,7 +498,7 @@ public final class StudyService extends AccessibilityService {
                 return;
             }
             boolean hide=panelOverlapsTap(bounds.exactCenterX(),bounds.exactCenterY());
-            if(hide){takingGesture=true;setPanelVisibility(View.INVISIBLE);}
+            if(hide){takingGesture=true;refreshPanelVisibility(true);}
             Runnable dispatchTap=()->{
                 if(!active(job)||!sequential||questionToken!=sequentialQuestionEpoch){restoreGesture(job);return;}
                 try{
@@ -399,13 +547,18 @@ public final class StudyService extends AccessibilityService {
         }
         catch(ScreenReader.NoNativeQuestionText missing){
             int nextMissing=missingNativeStreak+1;
-            if(currentOcrAnchor==null && currentVisualTarget==null && !SequentialPacing.shouldTriggerOcrOnMissingNative(nextMissing)){
+            if(pageWait.waitForNative(SystemClock.elapsedRealtime()) ||
+                    (currentOcrAnchor==null && currentVisualTarget==null && !SequentialPacing.shouldTriggerOcrOnMissingNative(nextMissing))){
                 handler.postDelayed(()->pollNext(job,questionToken,"",attempts+1,nextMissing),SequentialPacing.NEXT_POLL_INTERVAL_MS);
             } else {
+                // Once the WebView starts replacing its nodes, retries must not tap Next again.
+                nextRetriedTap=true;
                 readOcrNative(job, frame -> acceptNextOcrFrame(job, questionToken, frame, previous, attempts),
                         null, error -> {
                     if (!active(job) || questionToken != sequentialQuestionEpoch) return;
-                    if (pageWait.repeatedFailure(error) || pageWait.expired(SystemClock.elapsedRealtime(), attempts)) {
+                    long now=SystemClock.elapsedRealtime();
+                    pageWait.ocrFailure(error,now);
+                    if (pageWait.expired(now, attempts)) {
                         done(job, pageWait.reason());
                         return;
                     }
@@ -421,7 +574,7 @@ public final class StudyService extends AccessibilityService {
     private void acceptNextFrame(long job,long questionToken,ScreenReader.Frame frame,String position){
         if(!active(job)||!sequential||questionToken!=sequentialQuestionEpoch)return;
         try{
-            String snapshot=frame.question.snapshot();
+            String snapshot=SequentialGuard.occurrence(frame.question.snapshot(),position,frame.lines);
             SequentialGuard.Position parsed=SequentialGuard.parsePosition(position);
             if(sequentialGuard.probe(snapshot,parsed)==SequentialGuard.Decision.READY){
                 if(nextTapFallbackTriggered&&!sessionPrefersTapForNext){sessionPrefersTapForNext=true;RunJournal.add("后续「下一题」将直接使用坐标轻触以提速。");}
@@ -436,10 +589,10 @@ public final class StudyService extends AccessibilityService {
     private void acceptNextOcrFrame(long job,long questionToken,ScreenReader.Frame frame,String previous,int attempts){
         if(!active(job)||!sequential||questionToken!=sequentialQuestionEpoch)return;
         try{
-            String snapshot=frame.question.snapshot();
             pageWait.observed();
             String position=ocrPosition.isEmpty() ? ScreenReader.position(freshForeground(),
                     getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels) : ocrPosition;
+            String snapshot=SequentialGuard.occurrence(frame.question.snapshot(),position,frame.lines);
             String observation=snapshot+"/"+position;
             boolean counterStillShowingPreviousQuestion=!position.isEmpty()&&position.equals(sequentialPosition);
             if(frame.ocrMapped() && !counterStillShowingPreviousQuestion
@@ -602,7 +755,14 @@ public final class StudyService extends AccessibilityService {
             token.check();JSONObject settings=app.store.read();String provider=settings.optString("provider","deepseek"),scope;JSONObject profile=null;String account=settings.optString("activeAccount"),model=settings.optString("chatgptModel");ModelClient client=new ModelClient(new RetryTransport(Net.HTTP));boolean combine=settings.optBoolean("fastMode",true);int chunkSize=combine?BatchAnswers.MAX_QUESTIONS:1;flowDelayMs=combine?300:Math.max(300,Math.min(3000,settings.optInt("delay",800)));
             if("chatgpt".equals(provider))scope="chatgpt:"+account+":"+model;
             else {JSONObject profiles=settings.optJSONObject("apiProfiles");profile=profiles==null?null:profiles.optJSONObject(provider);if(profile==null)throw new Exception("请在助手设置中保存 API Key 和模型。");scope=client.namespace(profile);}
-            Map<String,String> answers=new HashMap<>();List<Question> pending=new ArrayList<>();for(Question q:questions){token.check();String cached=app.cache.get(q,scope);if(cached==null)pending.add(q);else {app.cache.put(q,scope,cached,false);answers.put(q.snapshot(),q.validateAnswer(cached));}}
+            Map<String,String> answers=new HashMap<>();
+            List<Question> pending=new ArrayList<>();
+            for(Question q:questions) {
+                token.check();
+                String cached=AnswerCache.fromSnapshot(settings,q,scope);
+                if(cached==null)pending.add(q);
+                else answers.put(q.snapshot(),q.validateAnswer(cached));
+            }
             if(batchMode!=BatchMode.CACHED){final JSONObject selectedProfile=profile;final String selectedScope=scope;Map<String,Question> indexed=new HashMap<>();for(Question q:pending)indexed.put(q.snapshot(),q);int cap=profile==null?1000:profile.optInt("maxTokens",1000);int[] requestCount={0};
                 BatchRunner.run(pending,combine,cap,"chatgpt".equals(provider),token,
                     (chunk,c)->{pauseRequests(c,combine,requestCount);singleModelRequests.incrementAndGet();return "chatgpt".equals(provider)?app.chatgpt.solveBatch(account,model,chunk,c):client.solveBatch(selectedProfile,chunk,c);},
@@ -632,7 +792,7 @@ public final class StudyService extends AccessibilityService {
             message("核对公布答案 "+(position+1)+" / "+reviewTargets.size()+"；已读"+reviewItems.size()+"题");if(attempts==0&&target.label.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId())){handler.postDelayed(()->collectPublished(job,position,attempts+1),400);return;}
             Rect r=new Rect();target.label.getBoundsInScreen(r);Rect viewport=ScreenReader.contentViewport(foreground(),getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);if(viewport.height()<400)throw new Exception("内容区域太小，未导入答案。");boolean forward=r.bottom>viewport.bottom||r.top>=viewport.bottom;float x=viewport.left+viewport.width()*0.84f,from=forward?viewport.bottom-100:viewport.top+100,to=forward?viewport.top+viewport.height()*0.3f:viewport.top+viewport.height()*0.7f;
             boolean hide=panelOverlapsSwipe(x,from,to);
-            if(hide){takingGesture=true;setPanelVisibility(View.INVISIBLE);}
+            if(hide){takingGesture=true;refreshPanelVisibility(true);}
             Runnable runScroll=()->{if(!active(job)){restoreGesture(job);return;}try{if(foreground()==null)throw new Exception("页面已切换。");Path path=new Path();path.moveTo(x,from);path.lineTo(x,to);GestureDescription scroll=new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,450)).build();if(!dispatchGesture(scroll,new GestureResultCallback(){@Override public void onCompleted(GestureDescription g){restoreGesture(job);if(active(job))handler.postDelayed(()->collectPublished(job,position,attempts+1),400);}@Override public void onCancelled(GestureDescription g){restoreGesture(job);done(job,"公布答案扫描已取消，未导入任何答案。");}},handler))throw new Exception("系统未允许滚动。");}catch(Exception error){restoreGesture(job);done(job,safeMessage(error));}};
             if(hide)handler.postDelayed(runScroll,150);else runScroll.run();
         }catch(Exception error){done(job,safeMessage(error));}
@@ -659,7 +819,7 @@ public final class StudyService extends AccessibilityService {
             Rect viewport=ScreenReader.contentViewport(root,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),r=new Rect();target.group.getBoundsInScreen(r);if(viewport.height()<400)throw new Exception("当前内容区域太小，请收起键盘后重试。");
             boolean moveDown=r.bottom>viewport.bottom||r.top>=viewport.bottom;int distance=r.isEmpty()?(int)(viewport.height()*0.6):Math.max(200,Math.min((int)(viewport.height()*0.6),moveDown?Math.max(200,r.bottom-viewport.bottom+40):Math.max(200,viewport.top-r.top+40)));float x=viewport.left+viewport.width()*0.84f;float start=moveDown?viewport.bottom-80:viewport.top+80,end=moveDown?Math.max(viewport.top+80,start-distance):Math.min(viewport.bottom-80,start+distance);
             boolean hide=panelOverlapsSwipe(x,start,end);
-            if(hide){takingGesture=true;setPanelVisibility(View.INVISIBLE);}
+            if(hide){takingGesture=true;refreshPanelVisibility(true);}
             Runnable runScroll=()->{if(!active(job)){restoreGesture(job);return;}try{if(foreground()==null)throw new Exception("页面已切换，已暂停。");Path path=new Path();path.moveTo(x,start);path.lineTo(x,end);GestureDescription scroll=new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,450)).build();if(!dispatchGesture(scroll,new GestureResultCallback(){@Override public void onCompleted(GestureDescription g){restoreGesture(job);if(active(job))handler.postDelayed(()->ensureVisible(job,source,attempts+1,ready,failed),400);}@Override public void onCancelled(GestureDescription g){restoreGesture(job);if(active(job))failed.accept("滚动已取消。");}},handler))throw new Exception("系统未允许滚动。");}catch(Exception error){restoreGesture(job);if(active(job))failed.accept(safeMessage(error));}};
             if(hide)handler.postDelayed(runScroll,150);else runScroll.run();
         }catch(Exception e){failed.accept(safeMessage(e));}
@@ -752,7 +912,7 @@ public final class StudyService extends AccessibilityService {
                                 result = ocrCandidate.question;
                             } catch (Exception noRows) {
                                 RunJournal.add("OCR 选项行核对：" + safeMessage(noRows));
-                                result = QuestionParser.parse(lines, false);
+                                result = QuestionParser.parseOcr(lines);
                             }
                         } else {
                             result = OcrBinding.bind(before.question, QuestionParser.parse(lines, false));
@@ -834,11 +994,11 @@ public final class StudyService extends AccessibilityService {
     private void captureImage(long job,ImageCallback callback,int retries){
         if(foreground()==null){done(job,"请打开学习通的一道完整题目。");return;}
         boolean windowCapture=Build.VERSION.SDK_INT>=34;
-        boolean hideOverlay=OverlayVisibilityPolicy.needsHideForCapture(Build.VERSION.SDK_INT,windowCapture);
+        boolean hideOverlay=!docked&&OverlayVisibilityPolicy.needsHideForCapture(Build.VERSION.SDK_INT,windowCapture);
         long throttleWaitMs=SequentialPacing.remainingScreenshotDelayMs(SystemClock.uptimeMillis());
         Runnable executeCapture=()->{
             if(!active(job))return;
-            if(hideOverlay){takingScreenshot=true;setPanelVisibility(View.INVISIBLE);}
+            if(hideOverlay){takingScreenshot=true;refreshPanelVisibility(true);}
             Runnable runCapture=()->{if(!active(job)){restoreCapture(job);return;}
                 AccessibilityNodeInfo root=foreground();
                 if(root==null){restoreCapture(job);done(job,"页面已切换，请回到学习通后重试。");return;}
@@ -891,15 +1051,19 @@ public final class StudyService extends AccessibilityService {
         long preHideDelay=hideOverlay?Math.max(0L,throttleWaitMs-180L):throttleWaitMs;
         if(preHideDelay>0L)handler.postDelayed(executeCapture,preHideDelay);else executeCapture.run();
     }
-    private void restoreCapture(long job){if(job==epoch&&takingScreenshot){takingScreenshot=false;setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);}}
+    private void restoreCapture(long job){if(job==epoch&&takingScreenshot){takingScreenshot=false;refreshPanelVisibility(learningWindowPresent());}}
     private void recognized(long job,Question question,boolean nodes){
         if(!active(job))return;current=question;currentFromNodes=nodes;message("已识别"+question.type+"："+question.title+(inspectionOnly?"":"\n正在获取答案…"));
         if(inspectionOnly){StringBuilder detail=new StringBuilder(question.title);for(int i=0;i<question.options.size();i++)detail.append('\n').append((char)('A'+i)).append(". ").append(question.options.get(i));if(question.visual())detail.append("\n公式 / 图形已保留原图，可在更多功能中预览裁图。");answerView.setText(detail.toString());done(job,"已识别"+question.type+(question.visual()?"，图片与填写目标已定位。":"，"+question.options.size()+"个选项。")+"此次只识题，未请求模型或填写。");return;}
         final VisionInput picture=currentVision;
+        final Runnable retryTruncated = sequential ? () -> {
+            singleModelRequests.incrementAndGet();
+            RunJournal.add("Gemini 输出被截断，已丢弃不完整结果，按原设置重试本题一次。");
+        } : null;
         if(question.visual())try{VisionInput.requireImage(question,picture);if(!app.store.read().optBoolean("visionInput",false)){offerVision(job);return;}}catch(Exception error){done(job,safeMessage(error));return;}
         Net.Cancel token=cancellation;
         app.worker.execute(()->{try{
-            token.check();JSONObject settings=app.store.read();ResolvedAnswer result=resolveAnswer(settings,question,picture,token,true);String resolved=result.answer,ns=result.scope;boolean cached=result.cached;
+            token.check();JSONObject settings=app.store.read();ResolvedAnswer result=resolveAnswer(settings,question,picture,token,true,retryTruncated);String resolved=result.answer,ns=result.scope;boolean cached=result.cached;
             boolean autofill=settings.optBoolean("autoFill",true);
             handler.post(()->{if(!active(job))return;if(cached){singleCacheHits++;RunJournal.add("本题已使用缓存，未请求模型。");}currentAnswer=resolved;namespace=ns;answerView.setText("答案："+resolved);if(!searchOnly&&(autofill||sequential)&&nodes){message("答案已就绪，正在核对页面并填写…");apply(job,0);}else done(job,nodes?"答案已就绪，可点“填写当前答案”。":"已通过截图识题。当前页面未提供可靠的选项状态，请参考答案手动填写。");});
         }catch(Exception e){handler.post(()->done(job,safeMessage(e)));}});
@@ -907,8 +1071,16 @@ public final class StudyService extends AccessibilityService {
     private static final class VisionPermissionRequired extends Exception {}
     private void previewVisual() throws Exception {if(currentVision==null||current==null||!current.visual())throw new Exception("请先对当前图片题点“只识题”，再预览裁图。");matching();byte[] bytes=java.util.Base64.getDecoder().decode(currentVision.base64);Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length);ImageView image=new ImageView(this);image.setAdjustViewBounds(true);image.setPadding(dp(12),dp(12),dp(12),dp(12));image.setImageBitmap(bitmap);android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("本题裁图 · 本次预览不发送").setView(image).setPositiveButton("关闭",null).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);dialog.setOnDismissListener(d->{menuVisible=false;if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();});menuVisible=true;dialog.show();}
     private static final class ResolvedAnswer {final String answer,scope;final boolean cached;ResolvedAnswer(String a,String s,boolean c){answer=a;scope=s;cached=c;}}
-    private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token) throws Exception {return resolveAnswer(settings,question,picture,token,false);}
-    private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token,boolean recordLast) throws Exception {token.check();String provider=settings.optString("provider","deepseek"),scope,account=settings.optString("activeAccount"),model=settings.optString("chatgptModel");JSONObject profiles=settings.optJSONObject("apiProfiles"),profile=profiles==null?null:profiles.optJSONObject(provider);ModelClient client=new ModelClient(new RetryTransport(Net.HTTP));if("chatgpt".equals(provider))scope="chatgpt:"+account+":"+model;else{if(profile==null)throw new Exception("请在助手设置中保存 API Key 和模型。");scope=client.namespace(profile);}String answer=app.cache.get(question,scope);boolean cached=answer!=null;if(!cached){VisionInput.requireImage(question,picture);if(question.visual()&&!settings.optBoolean("visionInput",false))throw new VisionPermissionRequired();singleModelRequests.incrementAndGet();answer="chatgpt".equals(provider)?app.chatgpt.solve(account,model,question,picture,token):client.solve(profile,question,picture,token);}token.check();String latest;if(recordLast){latest=app.cache.putAndRecordLast(question,scope,answer);}else{app.cache.put(question,scope,answer,false);String readBack=app.cache.get(question,scope);latest=readBack==null?answer:readBack;}return new ResolvedAnswer(latest,scope,cached);}
+    private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token) throws Exception {return resolveAnswer(settings,question,picture,token,false,null);}
+    private ResolvedAnswer resolveAnswer(JSONObject settings,Question question,VisionInput picture,Net.Cancel token,boolean recordLast,Runnable retryTruncated) throws Exception {token.check();String provider=settings.optString("provider","deepseek"),scope,account=settings.optString("activeAccount"),model=settings.optString("chatgptModel");JSONObject profiles=settings.optJSONObject("apiProfiles"),profile=profiles==null?null:profiles.optJSONObject(provider);ModelClient client=new ModelClient(new RetryTransport(Net.HTTP));if("chatgpt".equals(provider))scope="chatgpt:"+account+":"+model;else{if(profile==null)throw new Exception("请在助手设置中保存 API Key 和模型。");scope=client.namespace(profile);}String answer=question.repeatedOptions()?null:app.cache.get(question,scope);boolean cached=answer!=null;if(!cached){VisionInput.requireImage(question,picture);if(question.visual()&&!settings.optBoolean("visionInput",false))throw new VisionPermissionRequired();singleModelRequests.incrementAndGet();answer="chatgpt".equals(provider)?app.chatgpt.solve(account,model,question,picture,token):client.solve(profile,question,picture,token,retryTruncated);}token.check();
+        if(question.repeatedOptions()){
+            // Only use the validated letters against this exact live snapshot. Never
+            // try to infer a letter from a duplicate string in the answer cache.
+            String checked=question.validateAnswer(answer);
+            if(recordLast)app.store.change(r->r.put("lastQuestion",question.json()).put("lastAnswer",checked).put("lastNamespace",scope));
+            return new ResolvedAnswer(checked,scope,false);
+        }
+        String latest;if(recordLast){latest=app.cache.putAndRecordLast(question,scope,answer);}else{app.cache.put(question,scope,answer,false);String readBack=app.cache.get(question,scope);latest=readBack==null?answer:readBack;}return new ResolvedAnswer(latest,scope,cached);}
     private void prepareVisualBatch(long job,Question source,int next,List<Question> raw,List<Question> ready){ensureVisible(job,source,0,()->captureVisual(job,source.type,source,frame->{Question q=frame.question;VisionInput picture=currentVision;if(batchMode==BatchMode.OCR_PREVIEW||batchMode==BatchMode.CACHED){try{addPrepared(q,source,ready);currentVision=null;prepareBatch(job,raw,next,ready);}catch(Exception error){done(job,safeMessage(error));}return;}Net.Cancel token=cancellation;app.worker.execute(()->{try{ResolvedAnswer result=resolveAnswer(app.store.read(),q,picture,token);handler.post(()->{if(!active(job))return;try{if(result.cached)singleCacheHits++;addPrepared(q,source,ready);currentVision=null;prepareBatch(job,raw,next,ready);}catch(Exception error){done(job,safeMessage(error));}});}catch(VisionPermissionRequired consent){handler.post(()->{if(active(job)){current=q;currentVision=picture;offerVision(job);}});}catch(Exception error){handler.post(()->{if(active(job)){batchSkipped++;RunJournal.add("图片题未取得完整答案："+safeMessage(error));currentVision=null;prepareBatch(job,raw,next,ready);}});}});},error->{if(active(job)){batchSkipped++;RunJournal.add(error);prepareBatch(job,raw,next,ready);}}),error->{if(active(job)){batchSkipped++;RunJournal.add(error);prepareBatch(job,raw,next,ready);}});}
     private void offerVision(long job){BatchMode continueBatch=batchRunning?batchMode:null;boolean continueSequence=sequential,answerOnly=searchOnly,limited=sequential&&limitThisRun;done(job,"图片题已定位。看图解题需将下方题目裁图发送给你选择的支持图像输入的模型。");LinearLayout content=new LinearLayout(this);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(16),dp(8),dp(16),dp(8));content.addView(text("仅发送本题裁图，不发送整屏、账号或其他题目；沿用当前模型配置。可在设置中关闭。模型需支持图像输入，图片会计入该服务用量。",13));Bitmap preview=null;try{byte[] bytes=java.util.Base64.getDecoder().decode(currentVision.base64);preview=BitmapFactory.decodeByteArray(bytes,0,bytes.length);ImageView view=new ImageView(this);view.setAdjustViewBounds(true);view.setImageBitmap(preview);content.addView(view,new LinearLayout.LayoutParams(-1,dp(180)));}catch(Exception ignored){}final Bitmap shown=preview;android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("启用图片 / 公式识题").setView(content).setNegativeButton("暂不启用",null).setPositiveButton("允许题目裁图并继续",(d,w)->{try{app.store.change(r->r.put("visionInput",true));handler.postDelayed(()->{if(epoch!=job||working||preparingWork)return;if(foreground()==null){message("图片识题已启用，请回到学习通后重新开始。");return;}if(continueBatch!=null)startBatch(continueBatch);else if(continueSequence){limitNextRun=limited;startSequence();}else beginProtected(()->startSingleInternal(false,answerOnly));},300);}catch(Exception error){message(safeMessage(error));}}).create();dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);dialog.setOnDismissListener(d->{menuVisible=false;if(shown!=null&&!shown.isRecycled())shown.recycle();});menuVisible=true;dialog.show();}
     private String safeMessage(Exception e){String text=e.getMessage();return text==null||text.length()>500?"操作未完成，请检查网络和模型设置后重试。":text;}
@@ -1073,15 +1245,15 @@ public final class StudyService extends AccessibilityService {
         if(bounds.isEmpty()||!viewport.contains(bounds))throw new Exception("选项不在完整可见区域，请手动点选。");
         if(!forceGesture&&node.isClickable()&&node.performAction(AccessibilityNodeInfo.ACTION_CLICK)){after.run();return;}
         boolean hide=panelOverlapsTap(bounds.exactCenterX(),bounds.exactCenterY());
-        if(hide){takingGesture=true;setPanelVisibility(View.INVISIBLE);}
+        if(hide){takingGesture=true;refreshPanelVisibility(true);}
         Runnable runTap=()->{if(!active(job)){restoreGesture(job);return;}try{
             Path path=new Path();path.moveTo(bounds.exactCenterX(),bounds.exactCenterY());GestureDescription gesture=new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,SequentialPacing.TAP_GESTURE_DURATION_MS)).build();
             if(!dispatchGesture(gesture,new GestureResultCallback(){@Override public void onCompleted(GestureDescription g){restoreGesture(job);if(active(job))after.run();}@Override public void onCancelled(GestureDescription g){restoreGesture(job);done(job,"点选已取消，请人工核对。");}},handler))throw new Exception("系统没有接受点选操作，请手动填写。");
         }catch(Exception error){restoreGesture(job);done(job,safeMessage(error));}};
         if(hide)handler.postDelayed(runTap,150);else runTap.run();
     }
-    private void restoreGesture(long job){if(job==epoch&&takingGesture){takingGesture=false;setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);}}
-    private void stopWork(){epoch++;sequentialAdvancing=false;pageWait=null;cancellation.cancel();preparingWork=false;working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;takingScreenshot=false;takingGesture=false;nextUsedNativeClick=false;nextRetriedTap=false;nextTapFallbackTriggered=false;sessionPrefersTapForNext=false;sessionPrefersTapForOption=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";endProtection();if(run!=null){run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);}setPanelVisibility(learningWindowPresent()?View.VISIBLE:View.GONE);message("已停止；答案和已填写内容保留。核对页面后可重新开始。");}
+    private void restoreGesture(long job){if(job==epoch&&takingGesture){takingGesture=false;refreshPanelVisibility(learningWindowPresent());}}
+    private void stopWork(){epoch++;sequentialAdvancing=false;pageWait=null;cancellation.cancel();preparingWork=false;working=false;sequential=false;sequentialViewport=null;batchRunning=false;batchFilling=false;takingScreenshot=false;takingGesture=false;nextUsedNativeClick=false;nextRetriedTap=false;nextTapFallbackTriggered=false;sessionPrefersTapForNext=false;sessionPrefersTapForOption=false;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";endProtection();if(run!=null){run.setEnabled(true);inspect.setEnabled(true);sequence.setEnabled(true);stop.setEnabled(false);}refreshPanelVisibility(learningWindowPresent());message("已停止；答案和已填写内容保留。核对页面后可重新开始。");}
     public void correction(Question q,String answer){try{batchCompleted.remove(q.snapshot());batchAnswers.put(q.snapshot(),q.validateAnswer(answer));if(current!=null&&current.snapshot().equals(q.snapshot())){currentAnswer=answer;answerView.setText("纠正答案："+answer);}}catch(Exception ignored){}}
     public void onAnswerLibraryChanged(){if(working)stopWork();currentAnswer=null;sequentialInitialStates=null;sequentialInitialStatesEpoch=0L;sequentialInitialSnapshot="";batchAnswers.clear();batchCompleted.clear();if(answerView!=null)answerView.setText("答案库已更新，请重新读取缓存或搜题。");message("答案库已同步，旧的内存答案已失效。");}
     @Override protected void dump(FileDescriptor fd,PrintWriter writer,String[] args){
@@ -1094,7 +1266,77 @@ public final class StudyService extends AccessibilityService {
         writer.println("foregroundTask="+WorkService.isRunning()+" preparing="+preparingWork+" detail="+WorkService.status());
         writer.println("vision="+(currentVision!=null)+" imageKey="+(current==null?"":current.imageKey));writer.println("singleCacheHits="+singleCacheHits+" modelRequests="+singleModelRequests.get());writer.println("sequential="+sequential+" position="+sequentialPosition+" verified="+sequentialVerified+" preserved="+sequentialPreserved+" nextTap="+sessionPrefersTapForNext+" optTap="+sessionPrefersTapForOption);
     }
-    @Override public void onAccessibilityEvent(AccessibilityEvent event){/* Content is read only after the user presses the helper button. */}
-    @Override public void onInterrupt(){stopWork();}
+    static boolean volumeEnabled(Context context){
+        return overlayPrefs(context).getBoolean("volumeKeys",false);
+    }
+    static void enableVolume(Context context,boolean enabled){
+        overlayPrefs(context).edit().putBoolean("volumeKeys",enabled).apply();
+        StudyService service=connected();
+        if(service!=null)service.configureVolumeKeys();
+    }
+    private void configureVolumeKeys(){
+        volumeShortcut.reset();
+        volumeFiltering=false;
+        try{
+            AccessibilityServiceInfo info=getServiceInfo();
+            if(info==null)return;
+            boolean enable=bootstrap.ready() && volumeEnabled(this);
+            int flag=AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+            int flags=enable ? info.flags|flag : info.flags&~flag;
+            if(info.flags!=flags){info.flags=flags;setServiceInfo(info);}
+            volumeFiltering=enable;
+        }catch(RuntimeException error){ServiceHealth.failure(this,error);}
+    }
+    private boolean volumeTarget(){
+        if(!volumeFiltering||menuVisible||panel==null)return false;
+        android.app.KeyguardManager lock=getSystemService(android.app.KeyguardManager.class);
+        PowerManager power=getSystemService(PowerManager.class);
+        return lock!=null&&!lock.isKeyguardLocked()&&power!=null&&power.isInteractive()&&foreground()!=null;
+    }
+    @Override protected boolean onKeyEvent(KeyEvent event){
+        int code=event.getKeyCode();
+        if(!volumeFiltering || (code!=KeyEvent.KEYCODE_VOLUME_UP && code!=KeyEvent.KEYCODE_VOLUME_DOWN))return false;
+        int direction=code==KeyEvent.KEYCODE_VOLUME_UP?1:-1;
+        try{
+            VolumeShortcut.Action action;
+            boolean eligible=volumeTarget() && event.hasNoModifiers();
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                action=volumeShortcut.down(direction,event.getDownTime(),event.getRepeatCount()>0,eligible);
+            }else if(event.getAction()==KeyEvent.ACTION_UP){
+                action=volumeShortcut.up(direction,event.getDownTime(),event.getEventTime(),
+                        ViewConfiguration.getLongPressTimeout(),eligible,event.isCanceled());
+            }else return false;
+            switch(action){
+                case PASS:return false;
+                case VOLUME_UP:case VOLUME_DOWN:
+                    AudioManager audio=getSystemService(AudioManager.class);
+                    if(audio!=null)audio.adjustSuggestedStreamVolume(
+                            action==VolumeShortcut.Action.VOLUME_UP?AudioManager.ADJUST_RAISE:AudioManager.ADJUST_LOWER,
+                            AudioManager.USE_DEFAULT_STREAM_TYPE,AudioManager.FLAG_SHOW_UI);
+                    break;
+                case START:
+                    if(!hasActiveWork()){
+                        if(isOverlayHidden(this)){
+                            setOverlayHidden(this,false);
+                            setDocked(true);
+                        }
+                        startSequence();
+                    }
+                    break;
+                case STOP:
+                    if(hasActiveWork()){
+                        stopWork();
+                        Toast.makeText(this,"已停止，已填内容保留",Toast.LENGTH_SHORT).show();
+                    }
+                    break;
+                default:break;
+            }
+            return true;
+        }catch(RuntimeException error){
+            volumeShortcut.reset();ServiceHealth.failure(this,error);return false;
+        }
+    }
+    @Override public void onAccessibilityEvent(AccessibilityEvent event){ /* No automatic actions. */ }
+    @Override public void onInterrupt(){volumeShortcut.reset();stopWork();}
     @Override public void onDestroy(){stopWork();if(connected.get()==this)connected.clear();handler.removeCallbacksAndMessages(null);if(recognizer!=null)recognizer.close();if(panel!=null&&windows!=null)try{windows.removeView(panel);}catch(Exception ignored){}panel=null;super.onDestroy();}
 }

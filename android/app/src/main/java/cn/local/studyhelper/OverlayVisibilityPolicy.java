@@ -8,12 +8,32 @@ package cn.local.studyhelper;
  *       so the overlay never appears in the screenshot and does not need to hide.</li>
  *   <li>Native accessibility actions ({@code ACTION_CLICK}, {@code ACTION_SHOW_ON_SCREEN},
  *       {@code ACTION_SCROLL_DOWN}) do not inject screen touch events and never require hiding.</li>
- *   <li>Injected touch gestures only need the overlay out of the way when the overlay bounds
+ *   <li>Injected touch gestures need touch passthrough only when the overlay bounds
  *       actually intersect the gesture target area (with a small touch-slop margin).</li>
  * </ul>
  */
 final class OverlayVisibilityPolicy {
     static final int GESTURE_MARGIN_PX = 12;
+
+    static int edgeY(int requested, int height, int tabHeight, int margin) {
+        int last = Math.max(0, height - tabHeight - margin);
+        return Math.min(last, Math.max(margin, requested));
+    }
+
+    enum PanelState { HIDDEN, TEMPORARILY_INVISIBLE, VISIBLE, PASS_THROUGH }
+
+    // Restoring a screenshot or gesture must never undo a manual hide.
+    static PanelState panelState(boolean hiddenByUser, boolean learningVisible,
+                                 boolean capturing, boolean gesturing) {
+        if (hiddenByUser || !learningVisible) return PanelState.HIDDEN;
+        if (capturing) return PanelState.TEMPORARILY_INVISIBLE;
+        return gesturing ? PanelState.PASS_THROUGH : PanelState.VISIBLE;
+    }
+
+    // Keep an opaque panel visible over choices by capturing the app window alone.
+    static boolean useOptionWindow(int sdkInt,int retries,boolean obscured) {
+        return (sdkInt >= 34 && obscured) || SequentialPacing.optionWindowCapture(sdkInt,retries);
+    }
 
     static boolean needsHideForCapture(int sdkInt, boolean windowCapture) {
         return !(sdkInt >= 34 && windowCapture);

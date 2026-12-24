@@ -275,73 +275,38 @@ function parseAnswer(raw, type, blankCount, options) {
     return checked.valid ? checked.answer : null;
   }
 
-  // 第1步：尝试直接 JSON 解析
-  try {
-    const obj = JSON.parse(text);
-    if (obj.answer !== undefined) {
-      const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-      if (v.valid) return v.answer;
-    }
-  } catch (e) { /* 不是纯 JSON，继续 */ }
-
-  // 第2步：清理 markdown 代码块后再解析
+  // An explicit structured result is authoritative. Never reuse its wrapper as a blank.
   const cleaned = text.replace(/^```\w*\s*/, '').replace(/\s*```$/, '').trim();
+  const checked = value => {
+    if (typeof value === 'number' && type.includes('填空')) value = String(value);
+    const result = validateAnswer(value, type, blankCount, options);
+    return result.valid ? result.answer : null;
+  };
   try {
     const obj = JSON.parse(cleaned);
-    if (obj.answer !== undefined) {
-      const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-      if (v.valid) return v.answer;
+    if (obj && typeof obj === 'object') {
+      if (Object.hasOwn(obj,'answer')) return checked(obj.answer);
+      if (!Array.isArray(obj) || /"answer"\s*:/.test(cleaned)) return null;
     }
-  } catch (e) { /* 继续 */ }
-
-  // 第3步：从文本中找 {"answer":"xxx"} 模式
-  const jsonMatch = text.match(/\{[\s\S]*?"answer"\s*:\s*"([^"]+)"[\s\S]*?\}/);
-  if (jsonMatch) {
-    try {
-      const obj = JSON.parse(jsonMatch[0]);
-      if (obj.answer !== undefined) {
-        const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-        if (v.valid) return v.answer;
-      }
-    } catch (e) { /* 继续 */ }
-    // 正则捕获组兜底
-    const v = validateAnswer(jsonMatch[1].trim(), type, blankCount);
-    if (v.valid) return v.answer;
+    if (typeof obj === 'string') return checked(obj);
+    if (obj === null) return null;
+  } catch { /* Some providers surround the JSON with an explanation. */ }
+  if (/["']answer["']\s*:/.test(cleaned)) {
+    const wrapped = cleaned.match(/\{[\s\S]*\}/);
+    if (wrapped) {
+      try { return checked(JSON.parse(wrapped[0]).answer); } catch {}
+    }
+    // Retain the existing unquoted-letter compatibility only for complete choices.
+    const loose = cleaned.match(/^\{?\s*["']answer["']\s*:\s*['"]?([A-Z]{1,6})['"]?\s*\}?$/i);
+    return loose && /单选|多选/.test(type) ? checked(loose[1]) : null;
   }
+  text = cleaned;
 
-  // 第4步：如果是 JSON 但用了单引号或没引号
-  const looseMatch = text.match(/"answer"\s*:\s*"?([^",}\s]+)"?/);
-  if (looseMatch) {
-    const v = validateAnswer(looseMatch[1].trim(), type, blankCount);
-    if (v.valid) return v.answer;
+  if (type.includes('单选') || type.includes('多选')) {
+    const match = text.match(/(?:正确答案|答案|选)(?:是|为)?[：:\s]*([A-Z]{1,6})\b/i);
+    return checked(match ? match[1] : text);
   }
-
-  // 第5步：按题型从纯文本中提取
-  if (type.includes('单选')) {
-    // "答案是 B" / "选B" / 单独字母
-    const m = text.match(/(?:答案|选|正确答案是)[：:\s]*([A-Z])\b/i);
-    if (m) { const v = validateAnswer(m[1], type, blankCount); if (v.valid) return v.answer; }
-    // 纯字母
-    if (/^[A-Z]$/i.test(text.trim())) { const v = validateAnswer(text.trim().toUpperCase(), type, blankCount); if (v.valid) return v.answer; }
-  }
-
-  if (type.includes('多选')) {
-    const m = text.match(/(?:答案|选)[：:\s]*([A-Z]{2,6})\b/i);
-    if (m) { const v = validateAnswer(m[1], type, blankCount); if (v.valid) return v.answer; }
-    if (/^[A-Z]{2,6}$/i.test(text.trim())) { const v = validateAnswer(text.trim().toUpperCase(), type, blankCount); if (v.valid) return v.answer; }
-  }
-
-  if (/简答|论述|问答/.test(type)) {
-    const v = validateAnswer(cleaned, type, blankCount);
-    if (v.valid) return v.answer;
-  }
-
-  if (type.includes('填空')) {
-    // 直接用原文，不做过多处理
-    const v = validateAnswer(text, type, blankCount);
-    if (v.valid) return v.answer;
-  }
-
+  if (type.includes('填空')) return checked(text);
   return null;
 }
 
@@ -398,19 +363,23 @@ function validateAnswer(answer, type, blankCount, options) {
     return { valid: false, reason: '简答题答案为空或只有分隔符' };
   }
 
-  if (type.includes('单选')) {
-    if (/^[A-Z]$/i.test(trimmed)) return { valid: true, answer: trimmed.toUpperCase() };
-    return { valid: false, reason: '单选题答案必须是单个字母' };
-  }
-  if (type.includes('多选')) {
+  if (/单选|多选/.test(type)) {
     const upper = trimmed.toUpperCase();
-    if (/^[A-Z]{2,6}$/.test(upper) && new Set(upper).size === upper.length) return { valid: true, answer: upper };
-    return { valid: false, reason: '多选题答案必须是2-6个不重复字母' };
+    if (type.includes('单选') && !/^[A-Z]$/.test(upper)) return {valid:false,reason:'单选题答案必须是单个字母'};
+    if (type.includes('多选') && (!/^[A-Z]{2,6}$/.test(upper) || new Set(upper).size !== upper.length))
+      return {valid:false,reason:'多选题答案必须是2-6个不重复字母'};
+    if (options?.length) {
+      const labels = options.map((o,i) => String(o).match(/^\s*([A-Z])[.、．:：\s]/)?.[1] || String.fromCharCode(65+i));
+      if (new Set(labels).size !== labels.length || [...upper].some(l => !labels.includes(l)))
+        return {valid:false,reason:'答案与当前题目的选项不匹配'};
+    }
+    return {valid:true, answer:upper};
   }
-  if (type.includes('填空') && blankCount > 0) {
-    const parts = trimmed.split('|').map(s => s.trim()).filter(Boolean);
-    if (parts.length === blankCount) return { valid: true, answer: trimmed };
-    return { valid: false, reason: `填空题需要${blankCount}个答案，得到${parts.length}个` };
+  if (type.includes('填空')) {
+    const parts = trimmed.split('|').map(s => s.trim());
+    if ((blankCount > 0 && parts.length !== blankCount) || parts.some(s => !/[^\s\u200B-\u200D\u2060\uFEFF]/.test(s)) ||
+        /["']answer["']\s*:/.test(trimmed)) return {valid:false,reason:'填空题答案缺项或格式错误'};
+    return {valid:true, answer:parts.join('|')};
   }
   if (trimmed.length > 0) return { valid: true, answer: trimmed };
   return { valid: false, reason: '答案不能为空' };
@@ -603,7 +572,7 @@ async function solveQuestion(title, options, type, blankCount, context, original
       checkCancelled(context);
       if (attempt === maxRetries) {
         console.error(`[XXT BG] 全部重试失败: ${err.message}`);
-        throw new Error(`解答失败（重试 ${maxRetries} 次）: ${err.message}`);
+        throw Object.assign(new Error(`解答失败（重试 ${maxRetries} 次）: ${err.message}`), {retryExhausted:true});
       }
       const retryDelay = 2000 * Math.pow(2, attempt - 1);
       console.warn(`[XXT BG] 第${attempt}次异常, ${retryDelay}ms后重试: ${err.message}`);
@@ -681,7 +650,11 @@ async function requestPlatformText(settings,instructions,input,context,images=[]
         attempt--;
         continue;
       }
-      if(!error.retryable || attempt===2) throw new Error(apiProviders.redact(error.message,settings.apiKey));
+      if (!error.retryable || attempt===2) {
+        const result = new Error(apiProviders.redact(error.message,settings.apiKey));
+        result.retryExhausted = !!error.retryable;
+        throw result;
+      }
       await solveDelay(2000*2**attempt,context);
     }
   }
@@ -801,9 +774,7 @@ function parseBatchAnswers(raw, questions) {
   return questions.map(q => {
     const value = answers.get(q.id);
     const checked = validateAnswer(value, q.type, q.blankCount || 0, q.options);
-    const letters = q.options.map((option, i) => String(option).match(/^\s*([A-Z])[.、．:\s]/)?.[1] || String.fromCharCode(65 + i));
-    const valid = checked.valid && (!/单选|多选/.test(q.type) || [...checked.answer].every(letter => letters.includes(letter)));
-    return valid ? {id:q.id, answer:checked.answer} : {id:q.id, error:'批量答案缺失或无效，请按单题重试'};
+    return checked.valid ? {id:q.id, answer:checked.answer} : {id:q.id, error:'批量答案缺失或无效，请按单题重试'};
   });
 }
 
@@ -1002,7 +973,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (fixed) return fixed;
       const cached = answerCache.get(cacheKey);
-      if (cached && validateAnswer(cached.answer, message.type || '', message.blankCount || 0).valid) return {...cached,cached:true};
+      if (cached && validateAnswer(cached.answer, message.type || '', message.blankCount || 0, message.options).valid) return {...cached,cached:true};
       let result = await solveQuestion(message.title,message.options,message.type,message.blankCount,context,settings,message.vision || []);
       result = await correctedAnswer(message,settings) || result;
       checkCancelled(context);
@@ -1010,7 +981,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       answerCache.set(cacheKey,result);
       return {...result,cached:false};
     })().then(result => { checkCancelled(context); sendResponse(result); })
-      .catch(error => sendResponse({error:error.message,cancelled:!!context?.controller.signal.aborted}))
+      .catch(error => sendResponse({error:error.message,cancelled:!!context?.controller.signal.aborted,...(error.retryExhausted ? {retryExhausted:true} : {})}))
       .finally(() => { if (context && pendingSolves.get(context.key) === context) pendingSolves.delete(context.key); });
     return true;
   }

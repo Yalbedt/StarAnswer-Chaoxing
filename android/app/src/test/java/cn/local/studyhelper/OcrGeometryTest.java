@@ -11,6 +11,23 @@ public class OcrGeometryTest {
     private static List<QuestionParser.Line> valid(){return Arrays.asList(line("单选题",20,20,200,60),line("请选择符合条件的项目。",20,80,650,120),line("A",40,180,70,220),line("第一项",120,180,650,220),line("B",40,380,70,420),line("第二项",120,380,650,420));}
     private static void rejects(List<QuestionParser.Line> lines,List<OcrGeometry.Box> rows,OcrGeometry.Box crop,OcrGeometry.Box viewport) throws Exception {try{OcrGeometry.verify(lines,rows,crop,viewport);fail("Uncertain or shifted OCR must not establish a click mapping");}catch(AssertionError error){throw error;}catch(Exception expected){}}
 
+    @Test public void clippedLastRowNeedsScrollingEvenWhenInsideWebView() {
+        OcrGeometry.Box web = new OcrGeometry.Box(0,312,1260,2482);
+        OcrGeometry.Box panel = OcrGeometry.questionViewport(web, new OcrGeometry.Box(0,480,1261,2286));
+        OcrGeometry.Box last = new OcrGeometry.Box(49,2230,1211,2408);
+        assertTrue(web.contains(last));
+        assertFalse(panel.contains(last));
+        assertTrue(panel.contains(new OcrGeometry.Box(49,2041,1211,2219)));
+        assertFalse(panel.contains(new OcrGeometry.Box(49,455,1211,600)));
+        assertTrue(web.contains(panel));
+    }
+    @Test public void ignoreUnrelatedAndUndersizedPanelBounds() {
+        assertSame(VIEWPORT, OcrGeometry.questionViewport(VIEWPORT, null));
+        assertSame(VIEWPORT, OcrGeometry.questionViewport(VIEWPORT, new OcrGeometry.Box(0,120,300,900)));
+        assertSame(VIEWPORT, OcrGeometry.questionViewport(VIEWPORT, new OcrGeometry.Box(0,820,1000,1100)));
+        assertTrue(VIEWPORT.contains(OcrGeometry.questionViewport(VIEWPORT, new OcrGeometry.Box(0,0,1010,1300))));
+    }
+
     @Test public void cropRelativeAnchorsBindToScreenRows() throws Exception {OcrGeometry.verify(valid(),rows(),CROP,VIEWPORT);}
     @Test public void fullwidthCombinedLettersAndMultilineBodyAreSupported() throws Exception {
         List<QuestionParser.Line> lines=Arrays.asList(line("单选题",20,20,200,60),line("题干正文。",20,80,600,120),line("Ａ． 第一项第一行",40,170,700,210),line("第一项第二行",120,230,650,270),line("Ｂ、 第二项第一行",40,370,700,410),line("第二项第二行",120,430,650,470));

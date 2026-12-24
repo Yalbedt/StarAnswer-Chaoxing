@@ -11,9 +11,70 @@ public class BatchPageParserTest {
         for(int i=0;i<texts.length;i++)out.add(new QuestionParser.Line(texts[i],0,i*50,1000,i*50+40,false));
         return out;
     }
+    @Test public void mergedOcrLettersNeedACompleteAlignedSequence() throws Exception {
+        List<QuestionParser.Line> lines=logical("单选题","请选择营养素。","A糖类","B多糖类","C单糖类","D寡糖类","E纤维","下一题");
+        assertEquals(Arrays.asList("糖类","多糖类","单糖类","寡糖类","纤维"),QuestionParser.parseOcr(lines).options);
+        lines.remove(3);
+        assertThrows(QuestionParser.IncompleteText.class,()->QuestionParser.parseOcr(lines));
+        assertThrows(QuestionParser.IncompleteText.class,()->QuestionParser.parseOcr(
+                logical("单选题","请选择血型。","A型血","B型血")));
+    }
     private static void rejects(String... texts) throws Exception {
         try{QuestionParser.parse(logical(texts));fail("An ambiguous or incomplete question must not become a batch item");}
         catch(AssertionError e){throw e;}catch(Exception expected){}
+    }
+
+    @Test public void repeatedTextAt168RequiresBothOrderedLetterAndBody() throws Exception {
+        Question q=QuestionParser.parse(logical("单选题 （共261题，100.0分）","168.","（0.4分）","请选择人群。",
+                "A","乳母","B","青少年","C","成年男子","D","婴幼儿","E","婴幼儿"));
+        assertTrue(q.repeatedOptions());
+        assertTrue(q.matchesLabeledRow(3,"D","婴幼儿"));
+        assertTrue(q.matchesLabeledRow(4,"E","婴幼儿"));
+        assertFalse(q.matchesLabeledRow(3,"E","婴幼儿"));
+        assertFalse(q.matchesLabeledRow(2,"C","婴幼儿"));
+        assertFalse(q.matchesLabeledRow(4,"E",null));
+        assertThrows(Exception.class,()->q.remap(Arrays.asList("婴幼儿")));
+    }
+    @Test public void question63InlineBIsNotAnotherMarker() throws Exception {
+        String b=QuestionParser.inlineOption(Arrays.asList(
+                new QuestionParser.Line("维生素B",185,1159,374,1222,false),
+                new QuestionParser.Line("1",371,1176,392,1229,false)));
+        String c=QuestionParser.inlineOption(Arrays.asList(
+                new QuestionParser.Line("维生素",185,1379,343,1442,false),
+                new QuestionParser.Line("B",336,1397,367,1449,false),
+                new QuestionParser.Line("2",364,1379,395,1442,false)));
+        String d=QuestionParser.inlineOption(Arrays.asList(
+                new QuestionParser.Line("维生素B",185,1600,374,1663,false),
+                new QuestionParser.Line("6",371,1617,399,1673,false)));
+        Question q=QuestionParser.parse(logical("单选题 （共261题，100.0分）","63.","（0.4分）","请选择营养素。",
+                "A","维生素A","B. "+b,"C. "+c,"D. "+d,"E","维生素C"));
+        assertEquals(Arrays.asList("维生素A","维生素B1","维生素B2","维生素B6","维生素C"),q.options);
+    }
+    @Test public void doNotMergeDistinctRowsAsInlineFragments(){
+        assertNull(QuestionParser.inlineOption(Arrays.asList(
+                new QuestionParser.Line("第一行",185,1159,374,1222,false),
+                new QuestionParser.Line("B",98,1379,136,1446,false))));
+    }
+    @Test public void flagIconAtTopRightDoesNotBecomeOptionF() throws Exception {
+        Question q=QuestionParser.parseOcr(logical("单选题(共261题,100.0分)","F标记)","请选择营养素。",
+                "A维生素A","B维生素B1","C维生素B2","D维生素B6","E维生素C","下一题"));
+        assertEquals(5,q.options.size());
+        assertEquals("请选择营养素。",q.title);
+    }
+    @Test public void subscriptInsideNestedOptionBindsAsOneFullRow() throws Exception {
+        Question q=QuestionParser.parse(logical("单选题 （共261题，100.0分）","7.","（0.3分）",
+                "请选择营养素。","A","蛋白质","B","钙","C","维生素D","D","锌","E","维生素B","1"));
+        assertEquals(5,q.options.size());
+        assertEquals("维生素B 1",q.options.get(4));
+        assertTrue(QuestionParser.matchesSplitOption(4,q.options.get(4),Arrays.asList("E","维生素B","1")));
+        assertFalse(QuestionParser.matchesSplitOption(4,q.options.get(4),Arrays.asList("E","维生素B","2")));
+        assertFalse(QuestionParser.matchesSplitOption(4,q.options.get(4),Arrays.asList("D","维生素B","1")));
+    }
+
+    @Test public void splitRowCannotSpanAnotherOptionOrUseOnlyAPrefix() {
+        assertFalse(QuestionParser.matchesSplitOption(0,"甲 B 乙",Arrays.asList("A","甲","B","乙")));
+        assertFalse(QuestionParser.matchesSplitOption(0,"维生素B",Arrays.asList("A","维生素B","1")));
+        assertTrue(QuestionParser.matchesSplitOption(0,"第一行 第二行",Arrays.asList("A","第一行","第二行")));
     }
 
     @Test public void separateContainerLabelsKeepAllFiveOptionsInSourceOrder() throws Exception {

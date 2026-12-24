@@ -8,12 +8,61 @@ public class SequentialGuardTest {
     static void rejects(Checked action) throws Exception {try{action.run();fail("Expected fail-closed rejection");}catch(AssertionError error){throw error;}catch(Exception expected){}}
     static SequentialGuard.Position p(int n,int total){return new SequentialGuard.Position(n,total);}
     static SequentialGuard first(int n,int total){SequentialGuard guard=new SequentialGuard();guard.begin("question-"+n,p(n,total));return guard;}
+    @Test public void headerScoreAndOrdinalIdentifyLargeExam() throws Exception {
+        QuestionParser.Line title=new QuestionParser.Line("单选题 （共261题，100.0分）",49,529,1211,634,false);
+        QuestionParser.Line number=new QuestionParser.Line("63.",49,644,129,711,false);
+        QuestionParser.Line score=new QuestionParser.Line("（0.4分）",126,644,367,711,false);
+        assertEquals("63/261",SequentialGuard.headingPosition(java.util.Arrays.asList(title,number,score)));
+        assertEquals("",SequentialGuard.headingPosition(java.util.Arrays.asList(title,number,
+                new QuestionParser.Line("1/4",126,644,367,711,false))));
+        assertEquals("",SequentialGuard.headingPosition(java.util.Arrays.asList(title,
+                new QuestionParser.Line("262.",49,644,129,711,false),score)));
+        assertEquals("",SequentialGuard.headingPosition(java.util.Arrays.asList(title,number,score,title,number,score)));
+    }
+
+    private static String anchored(String body,int ordinal,int counter) {
+        return SequentialGuard.occurrence(body,counter+"/261",java.util.Arrays.asList(
+                new QuestionParser.Line("单选题 （共261题，100.0分）",0,0,1000,40,false),
+                new QuestionParser.Line(ordinal+".",0,50,1000,90,false),
+                new QuestionParser.Line("（0.4分）",0,100,1000,140,false)));
+    }
+    @Test public void repeatedTextAt137RequiresAnOrdinalInsideTheQuestion() throws Exception {
+        SequentialGuard guard=new SequentialGuard();
+        String a=anchored("same",50,50);
+        guard.begin(a,p(50,261));guard.completeCurrent(a);
+        for(int i=51;i<=136;i++){
+            String item=anchored("body-"+i,i,i);
+            guard.commit(item,p(i,261));guard.completeCurrent(item);
+        }
+        rejects(()->guard.probe(a,p(137,261)));
+        rejects(()->anchored("same",50,137));
+        String repeat=anchored("same",137,137);
+        assertNotEquals(a,repeat);
+        guard.commit(repeat,p(137,261));
+        assertFalse(guard.isCompleted(repeat));
+        guard.completeCurrent(repeat);
+        assertEquals(88,guard.completedCount());
+        rejects(()->guard.commit(anchored("same",139,139),p(139,261)));
+    }
+    @Test public void full261QuestionSessionStopsAtLastAndRejectsJumps() throws Exception {
+        SequentialGuard guard=new SequentialGuard();
+        guard.begin("q1",SequentialGuard.parsePosition("1/261"));
+        for(int i=1;i<=261;i++){
+            if(i>1)guard.commit("q"+i,p(i,261));
+            guard.completeCurrent("q"+i);
+            assertEquals(i==261,guard.isLast());
+            if(i==200)rejects(()->guard.probe("q202",p(202,261)));
+        }
+        assertEquals(261,guard.completedCount());
+        rejects(()->guard.probe("q262",null));
+    }
+
     @Test public void topCounterRequiresWholePositiveBoundedNumberPair() throws Exception {
         assertEquals(p(1,60),SequentialGuard.parsePosition(" 1 / 60 "));assertEquals(p(2,60),SequentialGuard.parsePosition("２／６０"));assertEquals(p(200,200),SequentialGuard.parsePosition("200/200"));
-        for(String invalid:new String[]{"题号1/60","1/60题","1/60 2/60","0/60","1/0","2/1","1/201","201/201","01/60","1.0/60","-1/60","1 of 60","/60","1/"})rejects(()->SequentialGuard.parsePosition(invalid));
+        for(String invalid:new String[]{"题号1/60","1/60题","1/60 2/60","0/60","1/0","2/1","1/1000","1000/1000","01/60","1.0/60","-1/60","1 of 60","/60","1/"})rejects(()->SequentialGuard.parsePosition(invalid));
     }
     @Test public void absentCounterIsAllowedAndInvalidPositionsAreNot() throws Exception {
-        assertNull(SequentialGuard.parsePosition(null));assertNull(SequentialGuard.parsePosition(" \t\n"));assertNull(SequentialGuard.parsePosition("\u00a0\u3000"));rejects(()->new SequentialGuard.Position(0,60));rejects(()->new SequentialGuard.Position(61,60));rejects(()->new SequentialGuard.Position(1,201));
+        assertNull(SequentialGuard.parsePosition(null));assertNull(SequentialGuard.parsePosition(" \t\n"));assertNull(SequentialGuard.parsePosition("\u00a0\u3000"));rejects(()->new SequentialGuard.Position(0,60));rejects(()->new SequentialGuard.Position(61,60));rejects(()->new SequentialGuard.Position(1,1000));
     }
     @Test public void unchangedQuestionAlwaysWaitsEvenWhenCounterRendersFirst() throws Exception {
         SequentialGuard guard=first(1,60);

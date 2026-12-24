@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         星答 · 学习通助手（iOS Safari 独立版）
 // @namespace    local.chaoxing.ios.userscript
-// @version      1.2.39.1
-// @desktop-base 1.2.39
+// @version      1.2.40.3
+// @desktop-base 1.2.40
 // @description  适配 iOS Safari（Stay / Tampermonkey / Userscripts）独立版：页内设置弹窗、17 家 API 平台、原图识题、四套同步主题与纠正库，绝不自动交卷
 // @match        https://mooc1.chaoxing.com/mooc-ans/mooc2/work/dowork*
 // @match        https://mooc1-api.chaoxing.com/mooc-ans/mooc2/work/dowork*
@@ -34,6 +34,7 @@
 // @match        https://mooc1-1.chaoxing.com/mooc-ans/mooc2/work/view*
 // @match        https://mooc1-2.chaoxing.com/mooc-ans/mooc2/work/view*
 // @match        https://i.chaoxing.com/*
+// @connect      generativelanguage.googleapis.com
 // @connect      *
 // @grant        GM_addElement
 // @grant        GM_addStyle
@@ -41,6 +42,7 @@
 // @grant        GM_setValue
 // @grant        GM_addValueChangeListener
 // @grant        GM_registerMenuCommand
+// @grant        GM.registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @grant        GM.getValue
 // @grant        GM.setValue
@@ -91,6 +93,8 @@
       if (typeof GM !== 'undefined' && typeof GM.getValue === 'function') return await GM.getValue(key);
     } catch {}
     try {
+      // Never load credentials or provider URLs from page-controlled storage.
+      if (key === 'settings') return undefined;
       const raw = localStorage.getItem('xxt_ios_gm_' + key);
       return raw === null ? undefined : JSON.parse(raw);
     } catch {
@@ -98,6 +102,18 @@
     }
   }
   async function gmSet(key, value) {
+    if (key === 'settings') {
+      try {
+        if (typeof GM_setValue === 'function' && typeof GM_getValue === 'function') {
+          await GM_setValue(key, value);
+        } else if (typeof GM !== 'undefined' && typeof GM.setValue === 'function' && typeof GM.getValue === 'function') {
+          await GM.setValue(key, value);
+        } else throw Error();
+        const saved = await gmGet(key);
+        if (saved && JSON.stringify(saved) === JSON.stringify(value)) return;
+      } catch { /* Never expose a manager error that may contain the API key. */ }
+      throw Error('无法确认设置已保存，请检查脚本管理器的私有存储权限后重试。密钥未写入网页。');
+    }
     try {
       if (typeof GM_setValue === 'function') { await GM_setValue(key, value); return; }
       if (typeof GM !== 'undefined' && typeof GM.setValue === 'function') { await GM.setValue(key, value); return; }
@@ -132,7 +148,7 @@
   function createChromeShim(sender) {
     return {
       runtime: {
-        getManifest: () => ({ version: "1.2.39.1" }),
+        getManifest: () => ({ version: "1.2.40.3" }),
         getURL: route => route.startsWith('popup/') ? settingsSender + route.slice(6) : '',
         onMessage: { addListener: fn => { listener = fn; } },
         sendMessage(message, callback) {
@@ -206,52 +222,102 @@
     }
   }
 
+  async function fetchIosModelList(request, signal) {
+    const target = new URL(request.url);
+    if (target.protocol !== 'https:') throw Error('iOS 独立版仅支持 HTTPS 接口地址。');
+    const response = await privilegedFetch(target.href, {
+      method:'GET', headers:request.headers, signal, modelList:true
+    });
+    const json = await response.json().catch(() => null);
+    const detail = String(json?.error?.message || json?.message || '');
+    const code = 'HTTP ' + response.status + '：';
+    if (!response.ok || json?.error || Number(json?.base_resp?.status_code)) {
+      // Do not echo response bodies. Some gateways include the request and credentials.
+      if (/location is not supported|region.*not supported|unsupported.*country/i.test(detail))
+        throw Error(code + '平台不支持当前请求地区，请核对服务可用地区。');
+      if (/API_KEY_INVALID|api key not valid|invalid api key/i.test(detail) || response.status === 401)
+        throw Error(code + '密钥无效，请核对所选平台和 API Key。');
+      if (response.status === 403) throw Error(code + '平台拒绝访问，请核对 API 权限和密钥使用限制。');
+      if (response.status === 429) throw Error(code + '请求受限，请核对额度或稍后重试。');
+      if (response.status === 404) throw Error(code + '找不到模型列表接口，请核对服务地址。');
+      throw Error(code + '平台未能返回模型列表。');
+    }
+    if (!json || typeof json !== 'object') throw Error('收到的内容不是有效 JSON，请检查接口地址和网络。');
+    return json;
+  }
+
   function privilegedFetch(url, options = {}) {
     const target = new URL(url);
     if (target.username || target.password || target.protocol !== 'https:') {
       return Promise.reject(new Error('iOS 独立版仅允许安全的 HTTPS 接口请求。'));
     }
     if (!gmXhr) {
-      return Promise.reject(new Error('当前 Safari 扩展未提供跨域请求接口（GM_xmlhttpRequest），请改用 Stay 或 Tampermonkey。'));
+      return Promise.reject(new Error('脚本管理器未提供跨域请求接口，请检查 GM_xmlhttpRequest 权限。'));
     }
     return new Promise((resolve, reject) => {
       const signal = options.signal;
+      const list = options.modelList === true;
+      const networkError = () => new Error('请检查网络和脚本管理器对 ' + target.hostname + ' 的访问权限。');
       if (signal?.aborted) return reject(new DOMException('已停止', 'AbortError'));
-      let request;
-      const abort = () => { try { request?.abort?.(); } catch {} finish(reject, new DOMException('已停止', 'AbortError')); };
+      let request, settled = false;
       function finish(done, value) {
+        if (settled) return;
+        settled = true;
         signal?.removeEventListener?.('abort', abort);
         done(value);
       }
-      signal?.addEventListener?.('abort', abort, { once: true });
+      function abort() {
+        finish(reject, new DOMException('已停止', 'AbortError'));
+        try { request?.abort?.(); } catch {}
+      }
+      function loaded(result) {
+        if (settled) return;
+        try {
+          const finalUrl = result.finalUrl || result.finalURL || result.responseURL || result.url;
+          if (finalUrl && new URL(finalUrl).href !== target.href)
+            return finish(reject, new Error('请求发生跳转，请核对平台地址。'));
+          const status = Number(result.status);
+          if (!Number.isInteger(status) || status < 200 || status > 599) throw networkError();
+          const headers = new Headers();
+          if (!list && typeof result.responseHeaders === 'string') {
+            for (const line of result.responseHeaders.split(/\r?\n/)) {
+              const colon = line.indexOf(':');
+              if (colon > 0) headers.append(line.slice(0,colon).trim(),line.slice(colon+1).trim());
+            }
+          }
+          let body = result.response;
+          if (body == null || body === '' || (list && typeof body === 'object')) {
+            try { if (result.responseText) body = result.responseText; } catch {}
+          }
+          if (Object.prototype.toString.call(body) === '[object Object]') body = JSON.stringify(body);
+          finish(resolve,new Response([204,205,304].includes(status) ? null : (body ?? ''), {status,headers}));
+        } catch { finish(reject, networkError()); }
+      }
+      signal?.addEventListener?.('abort', abort, { once:true });
+      const failed = () => finish(reject,networkError());
       try {
         request = gmXhr({
           method: options.method || 'GET',
           url: target.href,
           headers: options.headers,
-          data: options.body,
-          responseType: 'arraybuffer',
+          ...(options.body == null ? {} : {data:options.body}),
+          responseType: list ? 'text' : 'arraybuffer',
+          ...(list ? {timeout:15000} : {}),
           anonymous: true,
           redirect: 'error',
-          onload(result) {
-            try {
-              if (result.finalUrl && new URL(result.finalUrl).href !== target.href) throw new Error('请求发生跳转。');
-              const headers = new Headers();
-              for (const line of (result.responseHeaders || '').split(/\r?\n/)) {
-                const colon = line.indexOf(':');
-                if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
-              }
-              const rawBody = result.response ?? result.responseText ?? '';
-              const statusCode = Number(result.status);
-              const body = [204, 205, 304].includes(statusCode) ? null : rawBody;
-              finish(resolve, new Response(body, { status: statusCode, headers }));
-            } catch (error) { finish(reject, error); }
-          },
-          onerror: () => finish(reject, new Error('网络连接失败或 Safari 扩展未允许访问该地址。')),
-          ontimeout: () => finish(reject, new Error('连接超时。')),
-          onabort: () => finish(reject, new DOMException('已停止', 'AbortError'))
+          onload: loaded,
+          onerror: failed,
+          ontimeout: () => finish(reject,new Error('请求超时，请检查网络和网站访问权限。')),
+          onabort: () => finish(reject,new DOMException('已停止', 'AbortError'))
         });
-      } catch (error) { finish(reject, error); }
+        // Some managers return an abort handle, others resolve the reply through
+        // a Promise. Never issue a second HTTP request for the same operation.
+        if (typeof request?.then === 'function') {
+          Promise.resolve(request).then(reply => {
+            if (reply && reply.status != null) loaded(reply);
+          }, failed);
+        }
+      } catch { failed(); }
     });
   }
 
@@ -1044,73 +1110,38 @@ function parseAnswer(raw, type, blankCount, options) {
     return checked.valid ? checked.answer : null;
   }
 
-  // 第1步：尝试直接 JSON 解析
-  try {
-    const obj = JSON.parse(text);
-    if (obj.answer !== undefined) {
-      const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-      if (v.valid) return v.answer;
-    }
-  } catch (e) { /* 不是纯 JSON，继续 */ }
-
-  // 第2步：清理 markdown 代码块后再解析
+  // An explicit structured result is authoritative. Never reuse its wrapper as a blank.
   const cleaned = text.replace(/^```\w*\s*/, '').replace(/\s*```$/, '').trim();
+  const checked = value => {
+    if (typeof value === 'number' && type.includes('填空')) value = String(value);
+    const result = validateAnswer(value, type, blankCount, options);
+    return result.valid ? result.answer : null;
+  };
   try {
     const obj = JSON.parse(cleaned);
-    if (obj.answer !== undefined) {
-      const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-      if (v.valid) return v.answer;
+    if (obj && typeof obj === 'object') {
+      if (Object.hasOwn(obj,'answer')) return checked(obj.answer);
+      if (!Array.isArray(obj) || /"answer"\s*:/.test(cleaned)) return null;
     }
-  } catch (e) { /* 继续 */ }
-
-  // 第3步：从文本中找 {"answer":"xxx"} 模式
-  const jsonMatch = text.match(/\{[\s\S]*?"answer"\s*:\s*"([^"]+)"[\s\S]*?\}/);
-  if (jsonMatch) {
-    try {
-      const obj = JSON.parse(jsonMatch[0]);
-      if (obj.answer !== undefined) {
-        const v = validateAnswer(String(obj.answer).trim(), type, blankCount);
-        if (v.valid) return v.answer;
-      }
-    } catch (e) { /* 继续 */ }
-    // 正则捕获组兜底
-    const v = validateAnswer(jsonMatch[1].trim(), type, blankCount);
-    if (v.valid) return v.answer;
+    if (typeof obj === 'string') return checked(obj);
+    if (obj === null) return null;
+  } catch { /* Some providers surround the JSON with an explanation. */ }
+  if (/["']answer["']\s*:/.test(cleaned)) {
+    const wrapped = cleaned.match(/\{[\s\S]*\}/);
+    if (wrapped) {
+      try { return checked(JSON.parse(wrapped[0]).answer); } catch {}
+    }
+    // Retain the existing unquoted-letter compatibility only for complete choices.
+    const loose = cleaned.match(/^\{?\s*["']answer["']\s*:\s*['"]?([A-Z]{1,6})['"]?\s*\}?$/i);
+    return loose && /单选|多选/.test(type) ? checked(loose[1]) : null;
   }
+  text = cleaned;
 
-  // 第4步：如果是 JSON 但用了单引号或没引号
-  const looseMatch = text.match(/"answer"\s*:\s*"?([^",}\s]+)"?/);
-  if (looseMatch) {
-    const v = validateAnswer(looseMatch[1].trim(), type, blankCount);
-    if (v.valid) return v.answer;
+  if (type.includes('单选') || type.includes('多选')) {
+    const match = text.match(/(?:正确答案|答案|选)(?:是|为)?[：:\s]*([A-Z]{1,6})\b/i);
+    return checked(match ? match[1] : text);
   }
-
-  // 第5步：按题型从纯文本中提取
-  if (type.includes('单选')) {
-    // "答案是 B" / "选B" / 单独字母
-    const m = text.match(/(?:答案|选|正确答案是)[：:\s]*([A-Z])\b/i);
-    if (m) { const v = validateAnswer(m[1], type, blankCount); if (v.valid) return v.answer; }
-    // 纯字母
-    if (/^[A-Z]$/i.test(text.trim())) { const v = validateAnswer(text.trim().toUpperCase(), type, blankCount); if (v.valid) return v.answer; }
-  }
-
-  if (type.includes('多选')) {
-    const m = text.match(/(?:答案|选)[：:\s]*([A-Z]{2,6})\b/i);
-    if (m) { const v = validateAnswer(m[1], type, blankCount); if (v.valid) return v.answer; }
-    if (/^[A-Z]{2,6}$/i.test(text.trim())) { const v = validateAnswer(text.trim().toUpperCase(), type, blankCount); if (v.valid) return v.answer; }
-  }
-
-  if (/简答|论述|问答/.test(type)) {
-    const v = validateAnswer(cleaned, type, blankCount);
-    if (v.valid) return v.answer;
-  }
-
-  if (type.includes('填空')) {
-    // 直接用原文，不做过多处理
-    const v = validateAnswer(text, type, blankCount);
-    if (v.valid) return v.answer;
-  }
-
+  if (type.includes('填空')) return checked(text);
   return null;
 }
 
@@ -1167,19 +1198,23 @@ function validateAnswer(answer, type, blankCount, options) {
     return { valid: false, reason: '简答题答案为空或只有分隔符' };
   }
 
-  if (type.includes('单选')) {
-    if (/^[A-Z]$/i.test(trimmed)) return { valid: true, answer: trimmed.toUpperCase() };
-    return { valid: false, reason: '单选题答案必须是单个字母' };
-  }
-  if (type.includes('多选')) {
+  if (/单选|多选/.test(type)) {
     const upper = trimmed.toUpperCase();
-    if (/^[A-Z]{2,6}$/.test(upper) && new Set(upper).size === upper.length) return { valid: true, answer: upper };
-    return { valid: false, reason: '多选题答案必须是2-6个不重复字母' };
+    if (type.includes('单选') && !/^[A-Z]$/.test(upper)) return {valid:false,reason:'单选题答案必须是单个字母'};
+    if (type.includes('多选') && (!/^[A-Z]{2,6}$/.test(upper) || new Set(upper).size !== upper.length))
+      return {valid:false,reason:'多选题答案必须是2-6个不重复字母'};
+    if (options?.length) {
+      const labels = options.map((o,i) => String(o).match(/^\s*([A-Z])[.、．:：\s]/)?.[1] || String.fromCharCode(65+i));
+      if (new Set(labels).size !== labels.length || [...upper].some(l => !labels.includes(l)))
+        return {valid:false,reason:'答案与当前题目的选项不匹配'};
+    }
+    return {valid:true, answer:upper};
   }
-  if (type.includes('填空') && blankCount > 0) {
-    const parts = trimmed.split('|').map(s => s.trim()).filter(Boolean);
-    if (parts.length === blankCount) return { valid: true, answer: trimmed };
-    return { valid: false, reason: `填空题需要${blankCount}个答案，得到${parts.length}个` };
+  if (type.includes('填空')) {
+    const parts = trimmed.split('|').map(s => s.trim());
+    if ((blankCount > 0 && parts.length !== blankCount) || parts.some(s => !/[^\s\u200B-\u200D\u2060\uFEFF]/.test(s)) ||
+        /["']answer["']\s*:/.test(trimmed)) return {valid:false,reason:'填空题答案缺项或格式错误'};
+    return {valid:true, answer:parts.join('|')};
   }
   if (trimmed.length > 0) return { valid: true, answer: trimmed };
   return { valid: false, reason: '答案不能为空' };
@@ -1372,7 +1407,7 @@ async function solveQuestion(title, options, type, blankCount, context, original
       checkCancelled(context);
       if (attempt === maxRetries) {
         console.error(`[XXT BG] 全部重试失败: ${err.message}`);
-        throw new Error(`解答失败（重试 ${maxRetries} 次）: ${err.message}`);
+        throw Object.assign(new Error(`解答失败（重试 ${maxRetries} 次）: ${err.message}`), {retryExhausted:true});
       }
       const retryDelay = 2000 * Math.pow(2, attempt - 1);
       console.warn(`[XXT BG] 第${attempt}次异常, ${retryDelay}ms后重试: ${err.message}`);
@@ -1450,7 +1485,11 @@ async function requestPlatformText(settings,instructions,input,context,images=[]
         attempt--;
         continue;
       }
-      if(!error.retryable || attempt===2) throw new Error(apiProviders.redact(error.message,settings.apiKey));
+      if (!error.retryable || attempt===2) {
+        const result = new Error(apiProviders.redact(error.message,settings.apiKey));
+        result.retryExhausted = !!error.retryable;
+        throw result;
+      }
       await solveDelay(2000*2**attempt,context);
     }
   }
@@ -1512,9 +1551,7 @@ function parseBatchAnswers(raw, questions) {
   return questions.map(q => {
     const value = answers.get(q.id);
     const checked = validateAnswer(value, q.type, q.blankCount || 0, q.options);
-    const letters = q.options.map((option, i) => String(option).match(/^\s*([A-Z])[.、．:\s]/)?.[1] || String.fromCharCode(65 + i));
-    const valid = checked.valid && (!/单选|多选/.test(q.type) || [...checked.answer].every(letter => letters.includes(letter)));
-    return valid ? {id:q.id, answer:checked.answer} : {id:q.id, error:'批量答案缺失或无效，请按单题重试'};
+    return checked.valid ? {id:q.id, answer:checked.answer} : {id:q.id, error:'批量答案缺失或无效，请按单题重试'};
   });
 }
 
@@ -1644,7 +1681,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async()=>{
       if(!apiProviders) throw new Error('平台模块未加载，请重新加载扩展。');
       const request=apiProviders.modelsRequest(settings);
-      const data=await platformFetch(request,settings,null,'GET');
+      const data=await fetchIosModelList(request,message.signal);
       return {models:apiProviders.modelsResponse(data,request.protocol)};
     })().then(sendResponse).catch(error=>sendResponse({error:apiProviders ? apiProviders.redact(error.message,settings.apiKey):error.message}));
     return true;
@@ -1713,7 +1750,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       if (fixed) return fixed;
       const cached = answerCache.get(cacheKey);
-      if (cached && validateAnswer(cached.answer, message.type || '', message.blankCount || 0).valid) return {...cached,cached:true};
+      if (cached && validateAnswer(cached.answer, message.type || '', message.blankCount || 0, message.options).valid) return {...cached,cached:true};
       let result = await solveQuestion(message.title,message.options,message.type,message.blankCount,context,settings,message.vision || []);
       result = await correctedAnswer(message,settings) || result;
       checkCancelled(context);
@@ -1721,7 +1758,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       answerCache.set(cacheKey,result);
       return {...result,cached:false};
     })().then(result => { checkCancelled(context); sendResponse(result); })
-      .catch(error => sendResponse({error:error.message,cancelled:!!context?.controller.signal.aborted}))
+      .catch(error => sendResponse({error:error.message,cancelled:!!context?.controller.signal.aborted,...(error.retryExhausted ? {retryExhausted:true} : {})}))
       .finally(() => { if (context && pendingSolves.get(context.key) === context) pendingSolves.delete(context.key); });
     return true;
   }
@@ -1748,8 +1785,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   async function initIosSettingsModal(shadow, surface, chrome, closeModal) {
     const $ = id => shadow.getElementById(id);
     const status = text => { const el = $('status'); if (el) el.textContent = text; };
-    const request = async (action, data) => {
-      const response = await chrome.runtime.sendMessage(action === 'solve' ? { action, ...data } : { action, data });
+    const request = async (action, data, signal) => {
+      const response = await chrome.runtime.sendMessage(action === 'solve' ? { action, ...data } : { action, data, signal });
       if (!response || response.error) throw new Error(response?.error || '脚本内部服务未响应，请刷新页面重试。');
       return response;
     };
@@ -1786,7 +1823,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     const verEl = $('appVersion');
-    if (verEl) verEl.textContent = 'v1.2.39.1 iOS';
+    if (verEl) verEl.textContent = 'v1.2.40.3 iOS';
 
     const UI_THEME_KEY = 'xxt_ui_theme_v1';
     const UI_THEME_HINTS = {
@@ -1832,6 +1869,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     const A = globalThis.XxtApiProviders;
     let settings = await request('getSettings');
+    try {
+      if (localStorage.getItem('xxt_ios_gm_settings') !== null)
+        status('发现旧版网页设置。请核对私有配置并重新保存，旧网页数据未自动删除。');
+    } catch { /* page storage can be disabled */ }
     $('provider').value = 'api';
     $('apiKey').value = settings.apiKey || '';
     $('modelInput').value = settings.model || 'glm-4.7-flash';
@@ -1863,13 +1904,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       apiMaxTokens: Number($('apiMaxTokens').value)
     });
 
-    function showApiPreset() {
+    function resetModels() {
       const p = A.get(selectedPlatform);
+      $('modelPreset').replaceChildren(new Option('常用模型', ''), ...p.models.map(id => new Option(id, id)));
+      syncPreset();
+    }
+
+    function showApiPreset() {
       const isCustom = selectedPlatform === 'custom';
       $('apiProtocol').disabled = !isCustom;
       const pg = $('apiProtocolGroup'); if (pg) pg.hidden = !isCustom;
-      $('modelPreset').replaceChildren(new Option('常用模型', ''), ...p.models.map(id => new Option(id, id)));
-      syncPreset();
+      resetModels();
       $('apiPlatformHint').textContent =
         selectedPlatform === 'hunyuan' ? '腾讯混元使用腾讯云的混元 API Key，不是元宝网页登录凭据。' :
         selectedPlatform === 'tokenhub' ? '腾讯云多模型平台，可使用已开通的 DeepSeek 等模型；请填 TokenHub 的 API Key。' :
@@ -1913,20 +1958,64 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         status('已切换平台，填写后保存设置。');
       });
       $('baseUrl').addEventListener('change', changedCustomOrigin);
-      $('loadApiModels').addEventListener('click', async event => {
-        event.target.disabled = true; status('正在获取所选平台的模型…');
+      const listButton = $('loadApiModels');
+      const listStatus = document.createElement('p');
+      listStatus.id = 'iosModelsStatus';
+      listStatus.className = 'hint';
+      listStatus.setAttribute('role', 'status');
+      listStatus.hidden = true;
+      listButton.parentElement.after(listStatus);
+      let currentList = null;
+      function showListStatus(text) {
+        listStatus.textContent = text;
+        listStatus.hidden = !text;
+      }
+      function invalidateList() {
+        const previous = currentList;
+        currentList = null;
+        previous?.abort();
+        listButton.disabled = false;
+        listButton.textContent = '获取模型列表';
+        showListStatus('');
+        resetModels();
+      }
+      $('apiPlatform').addEventListener('change', invalidateList);
+      $('apiProtocol').addEventListener('change', invalidateList);
+      $('baseUrl').addEventListener('input', invalidateList);
+      $('apiKey').addEventListener('input', invalidateList);
+      listButton.addEventListener('click', async () => {
+        if (currentList) return;
+        changedCustomOrigin();
+        const fields = apiFields();
+        const controller = new AbortController();
+        currentList = controller;
+        listButton.disabled = true;
+        listButton.textContent = '正在获取…';
+        showListStatus('正在连接 ' + A.get(selectedPlatform).label + '，最多等待 15 秒。');
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 15000);
         try {
-          changedCustomOrigin();
-          const fields = apiFields();
-          if (new URL(fields.baseUrl).protocol !== 'https:') throw new Error('iOS 独立版仅支持 HTTPS 接口地址。');
-          A.validate(fields, { modelRequired: false });
-          const result = await request('listApiModels', fields);
-          $('modelPreset').replaceChildren(new Option('选择文字对话模型', ''), ...result.models.map(id => new Option(id, id)));
-          status(result.models.length ? `获取到 ${result.models.length} 个模型，请选择文字对话模型后保存。` : '平台未返回模型列表，可手动填写控制台模型 ID。');
+          const result = await request('listApiModels', fields, controller.signal);
+          if (currentList !== controller) return;
+          const models = result.models;
+          if (!models.length) throw new Error('平台未返回可用于对话的模型。');
+          $('modelPreset').replaceChildren(new Option('选择文字对话模型', ''), ...models.map(id => new Option(id, id)));
+          syncPreset();
+          showListStatus('获取到 ' + models.length + ' 个模型，请在下方选择并保存。');
         } catch (error) {
-          status('获取失败：' + A.redact(error.message, $('apiKey').value) + '；也可手动填模型。');
+          if (currentList !== controller) return;
+          const reason = timedOut ? '请求超时，请检查网络和脚本管理器的网站访问权限。' : A.redact(error.message, fields.apiKey);
+          showListStatus('获取失败：' + reason + ' 可重试或手动填写模型 ID。');
         } finally {
-          event.target.disabled = false;
+          clearTimeout(timer);
+          if (currentList === controller) {
+            currentList = null;
+            listButton.disabled = false;
+            listButton.textContent = '获取模型列表';
+          }
         }
       });
     }
@@ -1986,7 +2075,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const surface = document.createElement('div');
       surface.className = 'ios-modal-surface';
       surface.setAttribute('data-xxt-theme', 'light');
-      surface.innerHTML = "\n  <div class=\"container\">\n    <header class=\"popup-header\">\n      <h1>星答 iOS 设置</h1>\n      <small id=\"appVersion\" class=\"version-badge\">v1.2.39.1 iOS</small>\n    <button id=\"iosCloseSettings\" type=\"button\" class=\"ios-close-btn\" aria-label=\"关闭设置\">✕</button></header>\n    <section class=\"card-section compact-section ios-guide-card\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">iOS 使用说明与交流群</span>\n        <span class=\"mini-hint\">Safari · API 独立版</span>\n      </div>\n      <div class=\"ios-guide-steps\">\n        <p>1. 在下方选择 17 家平台之一，填入 API Key 与模型并点「保存设置」和「测试连接」。</p>\n        <p>2. 在 Safari 打开学习通时建议点地址栏切换<strong>「请求桌面网站」</strong>，进入具体作业/考试页后浮窗自动显示。</p>\n        <p>3. 本脚本开源免费、绝不自动交卷；配置仅保存在本机油猴扩展存储中，不经过第三方服务器。</p>\n      </div>\n      <div class=\"ios-qq-bar\">\n        <div>\n          <div class=\"ios-qq-label\">学习交流 QQ 群</div>\n          <div class=\"ios-qq-num\">1105863464</div>\n        </div>\n        <button id=\"iosCopyQq\" type=\"button\" class=\"ios-copy-btn\">复制群号</button>\n      </div>\n    </section>\n\n\n    <select id=\"provider\" class=\"visually-hidden\" aria-label=\"服务方式\">\n      <option value=\"api\">API 接口</option>\n      <option value=\"chatgpt\">ChatGPT 订阅</option>\n    </select>\n    \n\n    <section id=\"apiSettings\" class=\"card-section\">\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiPlatform\">API 平台</label>\n          <select id=\"apiPlatform\"><option value=\"custom\">自定义</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"apiKey\">API Key</label>\n          <input type=\"password\" id=\"apiKey\" placeholder=\"填写平台 Key\" autocomplete=\"off\" spellcheck=\"false\">\n        </div>\n      </div>\n      <p class=\"hint\" id=\"apiPlatformHint\">选择平台后填写该平台的 API Key；元宝相关模型请选择腾讯混元，或腾讯云 TokenHub。</p>\n\n      <div class=\"form-group\">\n        <div class=\"label-row\">\n          <label for=\"modelInput\">模型</label>\n          <button id=\"loadApiModels\" type=\"button\" class=\"link-btn\">获取模型列表</button>\n        </div>\n        <div class=\"model-wrapper\">\n          <input type=\"text\" id=\"modelInput\" placeholder=\"输入模型 ID\">\n          <select id=\"modelPreset\">\n            <option value=\"\">常用模型</option>\n            <option value=\"glm-4.7-flash\">glm-4.7-flash</option>\n            <option value=\"qwen-plus\">qwen-plus</option>\n            <option value=\"qwen-turbo\">qwen-turbo</option>\n            <option value=\"qwen-max\">qwen-max</option>\n          </select>\n        </div>\n      </div>\n\n      <div class=\"form-group\" id=\"apiProtocolGroup\">\n        <label for=\"apiProtocol\">接口格式</label>\n        <select id=\"apiProtocol\">\n          <option value=\"chat\">OpenAI 兼容对话</option>\n          <option value=\"responses\">OpenAI Responses</option>\n          <option value=\"anthropic\">Claude Messages</option>\n          <option value=\"gemini\">Gemini 原生接口</option>\n        </select>\n      </div>\n\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiMaxTokens\">最大输出长度 (token)</label>\n          <input type=\"number\" id=\"apiMaxTokens\" value=\"1000\" min=\"128\" max=\"32768\" step=\"1\">\n        </div>\n        <div class=\"form-group\">\n          <label for=\"baseUrl\">API 地址</label>\n          <input type=\"text\" id=\"baseUrl\" placeholder=\"https://open.bigmodel.cn/api/paas/v4\">\n        </div>\n      </div>\n      <p class=\"hint\">切换平台分别保留配置；若思考模型无正文或答案截断，可调大输出长度。</p>\n    </section>\n\n    \n\n    <section class=\"card-section compact-section\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">界面配色（三端同步）</span>\n        <span id=\"uiThemeHint\" class=\"mini-hint\">随系统自动切浅色/暗夜</span>\n      </div>\n      <div id=\"uiThemePicker\" class=\"theme-segmented\" role=\"radiogroup\" aria-label=\"选择界面配色\">\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"auto\">◐ 跟随系统</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"light\">☀ 浅色</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"paper\">✿ 暖纸</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"dark\">☾ 暗夜</button>\n      </div>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <label class=\"switch-row\">\n        <div>\n          <span class=\"switch-title\">整页批量搜题</span>\n          <p class=\"mini-hint\">先扫描整页再合并发送并按题号填答；关闭后逐题请求</p>\n        </div>\n        <input type=\"checkbox\" id=\"fastMode\" checked>\n      </label>\n      <div class=\"form-group delay-group\" id=\"delayGroup\" hidden>\n        <div class=\"label-row\">\n          <label for=\"delay\">逐题间隔</label>\n          <span class=\"mono-val\"><span id=\"delayValue\">3.0</span>s</span>\n        </div>\n        <input type=\"range\" id=\"delay\" min=\"300\" max=\"3000\" step=\"100\" value=\"3000\">\n      </div>\n    </section>\n\n    <div class=\"primary-actions\">\n      <button id=\"save\" type=\"button\">保存设置</button>\n      <button id=\"testConnection\" type=\"button\">测试连接</button>\n    </div>\n    <div id=\"status\" role=\"status\"></div>\n\n    <footer class=\"popup-footer\">\n      <span class=\"footer-note\">配置仅存本机油猴扩展 · 绝不自动交卷</span>\n      \n    </footer>\n  </div>\n  ";
+      surface.innerHTML = "\n  <div class=\"container\">\n    <header class=\"popup-header\">\n      <h1>星答 iOS 设置</h1>\n      <small id=\"appVersion\" class=\"version-badge\">v1.2.40.3 iOS</small>\n    <button id=\"iosCloseSettings\" type=\"button\" class=\"ios-close-btn\" aria-label=\"关闭设置\">✕</button></header>\n    <section class=\"card-section compact-section ios-guide-card\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">iOS 使用说明与交流群</span>\n        <span class=\"mini-hint\">Safari · API 独立版</span>\n      </div>\n      <div class=\"ios-guide-steps\">\n        <p>1. 在下方选择 17 家平台之一，填入 API Key 与模型并点「保存设置」和「测试连接」。</p>\n        <p>2. 在 Safari 打开学习通时建议点地址栏切换<strong>「请求桌面网站」</strong>，进入具体作业/考试页后浮窗自动显示。</p>\n        <p>3. 本脚本开源免费、绝不自动交卷；配置仅保存在本机油猴扩展存储中，不经过第三方服务器。</p>\n      </div>\n      <div class=\"ios-qq-bar\">\n        <div>\n          <div class=\"ios-qq-label\">学习交流 QQ 群</div>\n          <div class=\"ios-qq-num\">1105863464</div>\n        </div>\n        <button id=\"iosCopyQq\" type=\"button\" class=\"ios-copy-btn\">复制群号</button>\n      </div>\n    </section>\n\n\n    <select id=\"provider\" class=\"visually-hidden\" aria-label=\"服务方式\">\n      <option value=\"api\">API 接口</option>\n      <option value=\"chatgpt\">ChatGPT 订阅</option>\n    </select>\n    \n\n    <section id=\"apiSettings\" class=\"card-section\">\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiPlatform\">API 平台</label>\n          <select id=\"apiPlatform\"><option value=\"custom\">自定义</option></select>\n        </div>\n        <div class=\"form-group\">\n          <label for=\"apiKey\">API Key</label>\n          <input type=\"password\" id=\"apiKey\" placeholder=\"填写平台 Key\" autocomplete=\"off\" spellcheck=\"false\">\n        </div>\n      </div>\n      <p class=\"hint\" id=\"apiPlatformHint\">选择平台后填写该平台的 API Key；元宝相关模型请选择腾讯混元，或腾讯云 TokenHub。</p>\n\n      <div class=\"form-group\">\n        <div class=\"label-row\">\n          <label for=\"modelInput\">模型</label>\n          <button id=\"loadApiModels\" type=\"button\" class=\"link-btn\">获取模型列表</button>\n        </div>\n        <div class=\"model-wrapper\">\n          <input type=\"text\" id=\"modelInput\" placeholder=\"输入模型 ID\">\n          <select id=\"modelPreset\">\n            <option value=\"\">常用模型</option>\n            <option value=\"glm-4.7-flash\">glm-4.7-flash</option>\n            <option value=\"qwen-plus\">qwen-plus</option>\n            <option value=\"qwen-turbo\">qwen-turbo</option>\n            <option value=\"qwen-max\">qwen-max</option>\n          </select>\n        </div>\n      </div>\n\n      <div class=\"form-group\" id=\"apiProtocolGroup\">\n        <label for=\"apiProtocol\">接口格式</label>\n        <select id=\"apiProtocol\">\n          <option value=\"chat\">OpenAI 兼容对话</option>\n          <option value=\"responses\">OpenAI Responses</option>\n          <option value=\"anthropic\">Claude Messages</option>\n          <option value=\"gemini\">Gemini 原生接口</option>\n        </select>\n      </div>\n\n      <div class=\"form-row\">\n        <div class=\"form-group\">\n          <label for=\"apiMaxTokens\">最大输出长度 (token)</label>\n          <input type=\"number\" id=\"apiMaxTokens\" value=\"1000\" min=\"128\" max=\"32768\" step=\"1\">\n        </div>\n        <div class=\"form-group\">\n          <label for=\"baseUrl\">API 地址</label>\n          <input type=\"text\" id=\"baseUrl\" placeholder=\"https://open.bigmodel.cn/api/paas/v4\">\n        </div>\n      </div>\n      <p class=\"hint\">切换平台分别保留配置；若思考模型无正文或答案截断，可调大输出长度。</p>\n    </section>\n\n    \n\n    <section class=\"card-section compact-section\">\n      <div class=\"label-row\">\n        <span class=\"section-label\">界面配色（三端同步）</span>\n        <span id=\"uiThemeHint\" class=\"mini-hint\">随系统自动切浅色/暗夜</span>\n      </div>\n      <div id=\"uiThemePicker\" class=\"theme-segmented\" role=\"radiogroup\" aria-label=\"选择界面配色\">\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"auto\">◐ 跟随系统</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"light\">☀ 浅色</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"paper\">✿ 暖纸</button>\n        <button type=\"button\" class=\"theme-opt\" data-theme-mode=\"dark\">☾ 暗夜</button>\n      </div>\n    </section>\n\n    <section class=\"card-section compact-section\">\n      <label class=\"switch-row\">\n        <div>\n          <span class=\"switch-title\">整页批量搜题</span>\n          <p class=\"mini-hint\">先扫描整页再合并发送并按题号填答；关闭后逐题请求</p>\n        </div>\n        <input type=\"checkbox\" id=\"fastMode\" checked>\n      </label>\n      <div class=\"form-group delay-group\" id=\"delayGroup\" hidden>\n        <div class=\"label-row\">\n          <label for=\"delay\">逐题间隔</label>\n          <span class=\"mono-val\"><span id=\"delayValue\">3.0</span>s</span>\n        </div>\n        <input type=\"range\" id=\"delay\" min=\"300\" max=\"3000\" step=\"100\" value=\"3000\">\n      </div>\n    </section>\n\n    <div class=\"primary-actions\">\n      <button id=\"save\" type=\"button\">保存设置</button>\n      <button id=\"testConnection\" type=\"button\">测试连接</button>\n    </div>\n    <div id=\"status\" role=\"status\"></div>\n\n    <footer class=\"popup-footer\">\n      <span class=\"footer-note\">配置仅存本机油猴扩展 · 绝不自动交卷</span>\n      \n    </footer>\n  </div>\n  ";
       backdrop.appendChild(surface);
       const closeModal = () => {
         backdrop.hidden = true;
@@ -2010,9 +2099,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     iosSettingsBackdrop.hidden = false;
   }
 
-  if (typeof GM_registerMenuCommand === 'function') {
-    try { GM_registerMenuCommand('星答 iOS 设置与使用说明', openIosSettingsModal); } catch {}
+  // Some Safari managers expose only the Promise-based API. Register once
+  // and keep the in-page settings available even when neither API works.
+  async function registerIosSettingsMenu() {
+    const label = '星答 iOS 设置与使用说明';
+    try {
+      if (typeof GM_registerMenuCommand === 'function') {
+        const result = await GM_registerMenuCommand(label, openIosSettingsModal);
+        if (result !== false) return;
+      }
+    } catch { /* Fall back when the legacy method is a stub. */ }
+    try {
+      if (typeof GM !== 'undefined' && typeof GM.registerMenuCommand === 'function') {
+        await GM.registerMenuCommand(label, openIosSettingsModal);
+      }
+    } catch { /* The in-page button remains available. */ }
   }
+  void registerIosSettingsMenu();
 
   if (isPortalPage) {
     const portalHost = document.createElement('div');
@@ -2313,7 +2416,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 (function () {
   'use strict';
 
-  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.39') + '-local';
+  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.40') + '-local';
 
   // 四套界面主题：auto（跟随系统）/ light（浅色毛玻璃）/ paper（暖纸护眼）/ dark（石墨暗夜）
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -2378,6 +2481,8 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   let activeFlow = false;
   let wasStopped = false;
   let lastFlowError = '';
+  let pendingTargets = [], pendingCursor = 0;
+  const selectionPlans = new WeakMap();
   let flowStats = null;
   const pendingFlowWaits = new Set();
   let requestSequence = 0;
@@ -2392,7 +2497,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   const CACHE_KEY = 'xxt_answer_cache_v2';
 
   // Compare the raw value on each read so another tab's changes are visible.
-  let lastCacheText, lastCache;
+  let lastCacheText, lastCache, cacheRevision=0;
+  window.addEventListener('storage',event=>{
+    if (event.key===CACHE_KEY || event.key===null) cacheRevision++;
+  });
   function readCache() {
     try {
       const raw=localStorage.getItem(CACHE_KEY) || '{}';
@@ -2418,7 +2526,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       // v2 缓存键包含题型，简答题允许完整长文本。
       try {
         const cacheType = JSON.parse(title)[0];
-        if (/简答|论述|问答/.test(cacheType || '')) continue;
+        if (/填空|简答|论述|问答/.test(cacheType || '')) continue;
       } catch (e) { /* 旧键继续按原规则处理。 */ }
       // 单选题缓存了多个字母以外的内容
       if (/^[A-Z]$/.test(answer)) continue; // 合法
@@ -2439,9 +2547,16 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
   function saveCache(cache) {
     const raw=JSON.stringify(cache);
-    localStorage.setItem(CACHE_KEY, raw);
+    try { localStorage.setItem(CACHE_KEY, raw); }
+    catch (error) {
+      if (!['QuotaExceededError','SecurityError'].includes(error?.name)) throw error;
+      if (!flowStats?.cacheWarning) log('普通答案缓存未保存，请检查浏览器存储空间或权限。本轮仍可使用已核对的答案。');
+      if (flowStats) flowStats.cacheWarning = true;
+      return false;
+    }
     lastCacheText=raw;
     lastCache=cache;
+    cacheRevision++;
   }
 
   const corrections = globalThis.XxtAnswerCorrections;
@@ -2514,6 +2629,11 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
   function isUsableAnswer(question, answer) {
     if (typeof answer !== 'string' || !answer.trim()) return false;
+    if (/填空/.test(question.type)) return !!blankParts(answer,question.blankCount);
+    if (/单选|多选/.test(question.type)) {
+      const labels = (question.options || []).map((o,i)=>String(o).match(/^\s*([A-Z])[.、．:：\s]/)?.[1] || String.fromCharCode(65+i));
+      if (!validLetters(answer,question.type,labels)) return false;
+    }
     return !/简答|论述|问答/.test(question.type || '') || /[\p{L}\p{N}]/u.test(answer);
   }
 
@@ -2630,6 +2750,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       result = result || {error: '返回答案为空，请重新搜题'};
       if (!result.error && !isUsableAnswer(question, result.answer)) result.error = '返回答案为空或只有分隔符，请重新搜题';
       if (!result.error) return result;
+      if (result.retryExhausted) return {...result,repairable:false};
       result.repairable = canRepairSolveError(result.error);
       if (!isTemporarySolveError(result.error) || attempt === maxRetries) return result;
       const wait = [5000, 15000][attempt];
@@ -2647,8 +2768,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     for (let i = 0; i < items.length && isSearching; i++) {
       const item = items[i];
       const q = {index: item.index || i + 1, element: item.element || item.el,
-        title: item.title ?? item.ocrTitle, options: item.options || item.ocrOpts || [],
+        signature:item.signature, title: item.title ?? item.ocrTitle, options: item.options || item.ocrOpts || [],
         type: item.type || item.questionType || '', blankCount: item.blankCount || 0, imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
+      if (item.unreadable || !stillCurrent(q)) {
+        remaining.push(q.index);
+        log('[第'+q.index+'题] 题干、原图或选项已变化，请重新识题。');
+        questionResults.set(q.index, {status:'fail',answer:null});
+        continue;
+      }
       const existing = getAnswerState(q.element, q.type);
       if (existing.protected) {
         remaining.push(q.index);
@@ -2657,6 +2784,11 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         continue;
       }
       if (existing.answered) {
+        if (fill && item.fillFailed && /填空|简答|论述|问答/.test(q.type)) {
+          remaining.push(q.index);
+          questionResults.set(q.index,{status:'fail',answer:item.answer});
+          continue;
+        }
         if (fill && item.fillAttempted && pageAdapter?.kind==='homework' && /单选|多选/.test(q.type)) {
           const id=q.element.id.match(/^question(\d+)$/)?.[1];
           const card=id && document.getElementById('answerSheet'+id);
@@ -2689,7 +2821,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         log(`[第${q.index}题] ⚠ 识别仍不完整，需要手动检查`);
         continue;
       }
-      if (q.type.includes('填空') && !q.blankCount) q.blankCount = (q.title.match(/_{2,}|＿{2,}|…{2,}/g) || []).length;
+      if (q.type.includes('填空') && !q.blankCount) q.blankCount = countBlanks(q.element,q.title);
       const correction=corrections?.lookup(correctionRecords,q,correctionScope);
       if(correction?.error) {remaining.push(q.index);log(`[第${q.index}题] ${correction.error}`);continue;}
       let answer = correction?.answer || item.answer || getCacheAnswer(q);
@@ -2701,6 +2833,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         log(`[第${q.index}题] 🔄 补查答案（仅一轮）`);
         const result = await solveWithRetry(q, q.index, 0);
         if (!isSearching || result.cancelled) break;
+        if (!stillCurrent(q)) { remaining.push(q.index); continue; }
         if (result.error) log(`[第${q.index}题] ⚠ 补查失败：${result.error}`);
         else {
           answer = result.answer;
@@ -2712,7 +2845,9 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       }
       if (!isSearching) break;
       if (!answer) { remaining.push(q.index); continue; }
-      if (shouldSkipQuestion(q.element, q.type)) continue;
+      const now=getAnswerState(q.element,q.type);
+      if (now.protected) {remaining.push(q.index);continue;}
+      if (now.answered) continue;
       if (fill && !await autoFillAnswer(q, answer)) {
         remaining.push(q.index);
         questionResults.set(q.index, {status: 'fail', answer});
@@ -2733,7 +2868,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   function canReadQuestionText(element, forStem = false, readStem) {
     if (!element) return false;
     const doc = element.ownerDocument;
-    if (doc.getElementById('cxSecretStyle') || doc.querySelector('link[href*="cxsecret" i]')) return false;
+    if (doc.getElementById('cxSecretStyle')) return false;
+    for (const link of doc.getElementsByTagName('link')) {
+      if (/cxsecret/i.test(link.getAttribute('href') || '')) return false;
+    }
     const secret = '[class*="font-cxsecret"], [class*="fontCxSecret"]';
     if (element.closest(secret)) return false;
     const text = forStem ? (readStem?.() ?? semanticStemText(element)) : element.textContent || '';
@@ -2798,6 +2936,26 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     return results.length === optionElements.length ? results : [];
   }
 
+  // Bind a result to the page, prompt and displayed option order observed before
+  // any asynchronous OCR / model work. Selection classes and our own tags are excluded.
+  function questionSignature(el) {
+    const heading=el.querySelector(titleSelector);
+    const stem=heading ? semanticStemText(stemBody(heading) || heading) :
+      [...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('');
+    const options=[...el.querySelectorAll('ul.Zy_ulTop > li, div.answerBg')].map((row,i)=>[
+      getOptionLetter(row,i),row.querySelector('span[class*="num_option"]')?.getAttribute('data'),
+      semanticQuestionText(row.querySelector('a.after, div.after, span.after, .answer_p') || row)
+    ]);
+    return JSON.stringify([location.href,el.id,el.querySelector('[name="questionId"]')?.value,
+      el.querySelector('.colorShallow, .newZy_TItle')?.textContent,stem,options,
+      [...el.querySelectorAll('img')].filter(n=>!n.closest('.mark_answer,.xxt-answer-tag,.xxt-ocr-tag,.edui-editor'))
+        .map(n=>n.currentSrc || n.getAttribute('data-original') || n.src)]);
+  }
+  function stillCurrent(q) {
+    if (q.signature && (!q.element?.isConnected || questionSignature(q.element)!==q.signature)) return false;
+    try { verifyImageQuestion(q); return true; } catch { return false; }
+  }
+
   const imageQuestions=new WeakMap();
   const titleSelector='h3.mark_name, .mark_name, h3[class*="mark"], div.Zy_TItle, div.stem_answer div.clearfix, .qtContent';
   function questionHeading(element) {
@@ -2813,12 +2971,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
   function verifyImageQuestion(q){if(q.imageKey && (!q.vision?.length || !q.element || globalThis.XxtVision.describe(q.element).signature!==q.imageSignature))throw Error('题目原图或选项已变化，请重新识题。');}
   async function readImageQuestion(el,index){
     const V=globalThis.XxtVision,description=V.describe(el),old=imageQuestions.get(el);
-    if(old?.signature===description.signature)return {...await flowWait(old.promise),index:index+1,element:el};
+    const signature = questionSignature(el);
+    if(old?.signature===description.signature)return {...await flowWait(old.promise),index:index+1,element:el,signature};
     const promise=(async()=>{
       const hint=el.querySelector('span.colorShallow,.colorShallow,span.newZy_TItle');
       const type=normalizeQuestionType(hint?.textContent||el.getAttribute('typename')||guessQuestionType(el,description.options));
       if(!type)throw Error('图片题题型未确认。');
-      const blankCount=type.includes('填空')?el.querySelectorAll('input[type="text"],textarea,[contenteditable="true"]').length:0;
+      const blankCount=type.includes('填空')?countBlanks(el,description.stem?.text):0;
       const controller=new AbortController();
       const nativeImages=description.images.filter(image=>new URL(V.imageUrl(image.url)).hostname==='mooc1-api.chaoxing.com');
       const pageImages=description.images.filter(image=>!nativeImages.includes(image));
@@ -2828,14 +2987,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       const loaded={images:description.images.map(image=>files.find(file=>file.label===image.label))};
       if(loaded?.error)throw Error(loaded.error);if(V.describe(el).signature!==description.signature)throw Error('读取原图期间题目已变化，请重试。');
       const q=await V.compose(description,loaded.images,type,blankCount),answerState=getAnswerState(el,type);
-      return {...q,imageSignature:description.signature,index:index+1,element:el,answerState,answered:answerState.answered};
+      return {...q,signature,imageSignature:description.signature,index:index+1,element:el,answerState,answered:answerState.answered};
     })();imageQuestions.set(el,{signature:description.signature,promise});
     try{return await flowWait(promise);}catch(error){if(imageQuestions.get(el)?.promise===promise)imageQuestions.delete(el);throw error;}
   }
 
   // ==================== 题目提取 ====================
 
-  async function extractQuestions() {
+  async function extractQuestions(keepMissing=false) {
     const questions = [];
     let qList = document.querySelectorAll('div[id^="question"].questionLi');
     if (qList.length === 0) qList = document.querySelectorAll('div[id^="question"]');
@@ -2850,8 +3009,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       try {
         const q = await extractOneQuestion(qList[idx], idx);
         if (q.title.trim()) questions.push(q);
+        else if (keepMissing) questions.push({...q,unreadable:true,retryAllowed:false});
       } catch(error) {
         if (!hasImageQuestion(qList[idx])) throw error;
+        if (keepMissing) questions.push({index:idx+1,element:qList[idx],type:'',title:'',options:[],unreadable:true,retryAllowed:false});
         log(`[第${idx + 1}题] 原图不可用，已保留为待处理，其余题目继续：${error.message}`);
       }
     }
@@ -2866,6 +3027,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       title: '',
       options: [],
       element: el,
+      signature: questionSignature(el),
       answered: false,
       blankCount: 0
     };
@@ -2934,17 +3096,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     }
     question.type = normalizeQuestionType(question.type);
 
-    // --- 统计填空题的空数 ---
-    if (question.type.includes('填空')) {
-      const blankMatches = question.title.match(/_{2,}|＿{2,}|…{2,}/g);
-      if (blankMatches) {
-        question.blankCount = blankMatches.length;
-      } else {
-        // 通过页面上的输入框数量推断
-        const inputCount = el.querySelectorAll('input[type="text"], textarea, [contenteditable="true"]').length;
-        if (inputCount > 0) question.blankCount = inputCount;
-      }
-    }
+    if (question.type.includes('填空')) question.blankCount = countBlanks(el,question.title);
 
     // --- 识别题目中的图片内容（公式、图表等） ---
     if (window.xxtOcr?.isReady()) {
@@ -3051,6 +3203,31 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
   // 只有真实答案才算已作答；富文本空标签和题目元数据不计入。
   function getAnswerState(el, type = '') {
+    const state = readAnswerState(el,type);
+    if (state.protected) return state;
+    const plan = selectionPlans.get(el);
+    if (plan && state.answered) {
+      const q = {element:el, type:plan.type};
+      const exact = isExamPreviewPage()
+        ? pageAdapter.auditChoice(q,plan.letters)?.state === 'saved'
+        : matchesChoice(choiceControls(q),[...plan.letters]);
+      const id = el.id.match(/^question(\d+)$/)?.[1];
+      const card = id && document.getElementById('answerSheet'+id);
+      if (!exact || (card && !card.classList.contains('active')) ||
+          (plan.signature && questionSignature(el)!==plan.signature)) {
+        return {answered:false,protected:true,reason:'上次多选未完整确认，保留已有选择，请核对本题'};
+      }
+    }
+    if (type.includes('填空') && state.answered) {
+      const fields = blankFields(el);
+      if (fields.length > 1 && fields.some(n=>!hasBlankText(blankValue(n)))) {
+        return {answered:false,protected:true,reason:'填空未填完整，已保留原有内容，请核对本题'};
+      }
+    }
+    return state;
+  }
+
+  function readAnswerState(el, type) {
     const nonBlank = value => String(value || '').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').length > 0;
     const hasContent = node => {
       const copy = node.cloneNode(true);
@@ -3278,7 +3455,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     totalCount = 0;
     updateFloatBtn();
     try {
-    const questions = await extractQuestions();
+    const questions = await extractQuestions(true);
     if (!isSearching) return;
     if (questions.length === 0) {
       log('未检测到题目，请确认当前页面是作业页');
@@ -3300,6 +3477,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         updateFloatBtn();
 
         const q = questions[i];
+        if (q.unreadable || !stillCurrent(q)) {
+          questionResults.set(q.index,{status:'fail',answer:null});
+          continue;
+        }
 
         // 跳过已答过的题目
         if (shouldSkipQuestion(q.element, q.type)) {
@@ -3327,6 +3508,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         log(`[第${currentIndex}题] 🔍 正在搜索答案...`);
         const searchStart = Date.now();
         const result = await solveWithRetry(q, currentIndex);
+        if (!stillCurrent(q)) { q.retryAllowed=false; continue; }
         const searchTime = ((Date.now() - searchStart) / 1000).toFixed(1);
 
         if (!isSearching) break;
@@ -3355,6 +3537,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
       const repair = isSearching ? await repairUnanswered(questions, {delay}) : null;
       if (isSearching) {
+        markPending(repair.remaining,questions);
         log(repair.remaining.length ? '⚠ 搜题结束，仍有无答案题目需要检查。' : '🎉 全部搜题完成！');
         showSummary();
       }
@@ -3366,6 +3549,32 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (!wasStopped) totalCount = currentIndex;
       updateFloatBtn();
     }
+  }
+
+  function markPending(indices,items) {
+    const pending = new Set(indices);
+    pendingCursor=0;
+    pendingTargets=[];
+    if (!pending.size) return;
+    for (const [i,item] of items.entries()) {
+      const index=item.index || i+1;
+      if (pending.has(index)) pendingTargets.push({index,element:item.element || item.el});
+    }
+    lastFlowError = pending.size<=3
+      ? '第 '+indices.join('、')+' 题待核对' : pending.size+' 道题待核对';
+  }
+
+  // Navigate only through the current page. Never simulate a choice, save or next button.
+  function locatePending() {
+    if (activeFlow || isSearching || wasStopped || !lastFlowError.endsWith('待核对')) return;
+    for (let i=0;i<pendingTargets.length;i++) {
+      const target=pendingTargets[pendingCursor++ % pendingTargets.length];
+      if (!target.element?.isConnected) continue;
+      target.element.scrollIntoView?.({block:'center',behavior:'auto'});
+      log('已定位第 '+target.index+' 题，未更改答案。');
+      return;
+    }
+    log('原题已离开当前页面，请重新识题。');
   }
 
   function stopSearch() {
@@ -3423,12 +3632,16 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
   async function performFill(question, answer) {
     if (activeFlow && !isSearching) return false;
-    try{verifyImageQuestion(question);}catch(error){log(error.message);return false;}
+    if (!stillCurrent(question)) {log('题干、原图或选项已变化，请重新识题。');return false;}
     const preview = isExamPreviewPage();
     const examChoice = pageAdapter?.kind === 'exam' && /单选|多选|判断/.test(question.type);
     const matched = examChoice && getCorrection(question);
+    if (/多选/.test(question.type) && !question.redo && question.element) {
+      selectionPlans.set(question.element,{type:question.type,letters:choiceLetters(answer),signature:question.signature});
+    }
     const ok = await (pageAdapter?.autoFillAnswer
       ? pageAdapter.autoFillAnswer(question, answer) : fillAnswerControls(question, answer));
+    if (ok && !stillCurrent(question)) return false;
     if (ok && examChoice && corrections && correctionScope && question.title) {
       if (!preview) {
         try {
@@ -3536,11 +3749,25 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       && options.every(o=>optionIsSelected(o.element)===letters.includes(o.letter));
   }
 
+  function choiceLetters(answer) {
+    return String(answer || '').replace(/[,，、\s]/g,'').toUpperCase();
+  }
+
+  // A confirmed correction may contain one letter even for a multi-choice item.
+  function validLetters(answer,type,labels) {
+    const letters=choiceLetters(answer);
+    return /^[A-Z]+$/.test(letters) && (!/单选/.test(type) || letters.length===1) &&
+      new Set(letters).size===letters.length && new Set(labels).size===labels.length &&
+      [...letters].every(l=>labels.includes(l));
+  }
+
   async function fillChoice(question, answer) {
-    const letters = [...new Set(answer.replace(/[,，、\s]/g, '').toUpperCase()
-      .split('').filter(c => /[A-Z]/.test(c)))];
-    log(`[填答] 需要选择: ${letters.join(',')}`);
+    const letters = [...choiceLetters(answer)];
     const options = choiceControls(question);
+    if (!validLetters(answer,question.type,options.map(o=>o.letter))) {
+      log('[填答] 答案与页面选项不匹配，未点击。');
+      return false;
+    }
     if (question.redo && /多选/.test(question.type)) {
       for (const opt of options) {
         if (!isSearching) return false;
@@ -3553,9 +3780,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     let filled = 0;
     for (const letter of letters) {
       if (activeFlow && !isSearching) break;
-      if (pageAdapter?.isBlocked?.()) break;
+      if (pageAdapter?.isBlocked?.() || !stillCurrent(question)) return false;
       const option = options.find(item => item.letter === letter);
-      if (option && await clickOption(option.element)) filled++;
+      if (!option?.element?.isConnected || !await clickOption(option.element)) return false;
+      filled++;
     }
     if (!filled && !pageAdapter?.isBlocked?.()) log('[填答] 未检测到选项实际选中，请核对页面控件');
     return letters.length > 0 && filled === letters.length &&
@@ -3569,7 +3797,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     if (options.length === 2 && wanted) {
       const recognized = await recognizeQuestionOptions(question.element);
       const meanings = corrections.optionsOf({options: recognized}).map(o => corrections.judgementMeaning(o.text));
-      if (meanings.includes('对') && meanings.includes('错')) return clickOption(options[meanings.indexOf(wanted)]);
+      if (stillCurrent(question) && meanings.includes('对') && meanings.includes('错')) return clickOption(options[meanings.indexOf(wanted)]);
     }
     log('[填答] 判断题答案或正反选项无法确认，请核对本题');
     return false;
@@ -3641,94 +3869,63 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
 
   // 填空题：向编辑器插入文本
-  function fillBlank(question, answer) {
-    const blanks = answer.split('|').map(s => s.trim());
-    let filled = 0;
+  const hasBlankText = value => /[^\s\u200B-\u200D\u2060\uFEFF]/.test(value || '');
+  function blankParts(answer,count) {
+    const parts = String(answer || '').split('|').map(s=>s.trim());
+    return (!count || count===parts.length) && parts.every(hasBlankText) &&
+      !/["']answer["']\s*:/.test(answer) ? parts : null;
+  }
 
-    // 收集所有可能的填空输入区域
-    let answerDivs = question.element.querySelectorAll('div.Answer');
-    if (answerDivs.length === 0) {
-      answerDivs = question.element.querySelectorAll('div.answerTip, div.write-tip-wrap, div[id^="answer"]');
-    }
-
-    answerDivs.forEach((div, i) => {
-      const text = blanks[i] || blanks[0] || '';
-      if (!text) return;
-
-      // 方式1：UEditor API
-      const editorDiv = div.querySelector('.edui-editor');
-      if (editorDiv) {
-        const editorId = editorDiv.id;
-        try {
-          if (window.UE && typeof UE.getEditor === 'function') {
-            const editor = UE.getEditor(editorId);
-            if (editor && editor.setContent) {
-              editor.setContent(text);
-              filled++;
-              return;
-            }
-          }
-        } catch (e) { /* 降级 */ }
-
-        const editable = div.querySelector('[contenteditable="true"]');
-        if (editable) {
-          editable.textContent = text;
-          editable.dispatchEvent(new Event('input', { bubbles: true }));
-          filled++;
-          return;
-        }
-
-        const iframe = div.querySelector('iframe');
-        if (iframe && iframe.contentDocument) {
-          iframe.contentDocument.body.textContent = text;
-          iframe.contentDocument.body.dispatchEvent(new Event('input', { bubbles: true }));
-          filled++;
-          return;
-        }
-      }
-
-      const textarea = div.querySelector('textarea');
-      if (textarea) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-        if (setter) setter.call(textarea, text);
-        else textarea.value = text;
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        textarea.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-        return;
-      }
-
-      const input = div.querySelector('input[type="text"]');
-      if (input) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        if (setter) setter.call(input, text);
-        else input.value = text;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-        return;
-      }
+  // A rich editor, its iframe and its submission textarea represent one logical field.
+  function blankFields(el) {
+    return [...el.querySelectorAll('.edui-editor,input[type="text"],textarea,[contenteditable="true"]')].filter(node=>{
+      if (node.parentElement?.closest('.edui-editor,[contenteditable="true"]')) return false;
+      if (node.matches('textarea') && node.parentElement.querySelector('.edui-editor')) return false;
+      return !node.closest('[hidden],.mark_answer,.xxt-answer-tag,.xxt-ocr-tag') &&
+        !node.matches('input[type="text"][style*="display: none"],input[type="text"][style*="display:none"]');
     });
+  }
+  function countBlanks(el,title) {
+    return blankFields(el).length || (String(title || '').match(/_{2,}|＿{2,}|…{2,}/g) || []).length;
+  }
+  function blankTarget(node) {
+    if (!node.matches('.edui-editor')) return node;
+    try {
+      return node.querySelector('[contenteditable="true"]') || node.querySelector('iframe')?.contentDocument?.body;
+    } catch { return null; }
+  }
+  function blankValue(node) {
+    const target = blankTarget(node);
+    const value = target?.value ?? target?.textContent ?? '';
+    return value === target?.getAttribute('data-placeholder') ? '' : value.trim();
+  }
 
-    // 回退：在整个题目元素中找 input/textarea
-    if (filled === 0) {
-      const inputs = question.element.querySelectorAll('input[type="text"], textarea');
-      inputs.forEach((input, i) => {
-        const text = blanks[i] || blanks[0] || '';
-        if (!text) return;
-        const setter = Object.getOwnPropertyDescriptor(
-          (input.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement).prototype, 'value'
-        )?.set;
-        if (setter) setter.call(input, text);
-        else input.value = text;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-      });
+  function fillBlank(question, answer) {
+    const fields = blankFields(question.element);
+    const parts = blankParts(answer,fields.length);
+    if (!parts || !fields.length || (question.blankCount && fields.length!==question.blankCount)) return false;
+    const writable = n=>n?.isConnected && !n.disabled && !n.readOnly;
+    if (fields.some(n=>!writable(blankTarget(n)) || hasBlankText(blankValue(n)))) return false;
+    for (const [i,node] of fields.entries()) {
+      const target = blankTarget(node);
+      if (!writable(target) || hasBlankText(blankValue(node)) || (activeFlow && !isSearching)) return false;
+      const value = parts[i];
+      if (node.matches('.edui-editor') && window.UE?.getEditor) {
+        const editor = window.UE.getEditor(node.id);
+        if (editor?.setContent) { editor.setContent(value); continue; }
+      }
+      if (target.matches('input,textarea')) {
+        const proto = target.tagName==='TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+        if (setter) setter.call(target,value);
+        else target.value=value;
+      } else target.textContent=value;
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+      target.dispatchEvent(new Event('change',{bubbles:true}));
     }
-
-    log(`[填答] 填空题: ${filled} 个空已填入`);
-    return filled > 0;
+    const verified = fields.every((node,i)=>node.isConnected && blankValue(node)===parts[i]);
+    log(verified ? '[填答] 已核对 '+fields.length+' 个空' : '[填答] 填空回读不一致，请核对。');
+    return verified;
   }
 
   // 清除当前作业页已选/已填答案（仅清理答案本身，不触碰题目元数据；考试预览禁止清空）
@@ -3809,6 +4006,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     if (isSearching || activeFlow || correctionBusy) { log('当前任务尚未结束，请先停止再清空；已有答案已保留。'); return; }
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return; }
     const cleared = clearAllAnswers();
+    for (const el of document.querySelectorAll('.questionLi,.singleQuesId,.divQuestion,.TiMu')) selectionPlans.delete(el);
     questionResults.clear();
     currentIndex=totalCount=0;
     lastFlowError='';
@@ -3839,7 +4037,9 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     const settings = typeof chrome !== 'undefined' && chrome.runtime?.sendMessage ? await sendToBackground('getSettings') : {};
     selectCacheNamespace(settings);
     if (pageAdapter?.synchronizeExisting && !await pageAdapter.synchronizeExisting()) return;
-    const questions = await extractQuestions();
+    const questions = await extractQuestions(true);
+    currentIndex=0;
+    totalCount=questions.length;
     const cache = loadCache();
     let filled = 0, failed = 0, skipped = 0;
     const unresolved = [];
@@ -3848,9 +4048,12 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
     for (const q of questions) {
       if ((activeFlow && !isSearching) || pageAdapter?.isBlocked?.()) break;
+      currentIndex=q.index;
+      if (q.unreadable || !stillCurrent(q)) {unresolved.push(q.index);skipped++;continue;}
       // 已作答的题目跳过，避免重复点击导致取消选中
       const currentState = getAnswerState(q.element,q.type);
       if (currentState.answered || currentState.protected) {
+        if (currentState.protected) unresolved.push(q.index);
         log(`[第${q.index}题] ${currentState.reason || '已有答案'}，跳过`);
         skipped++;
         continue;
@@ -3859,7 +4062,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       const fixed = onlyCorrected ? corrections.lookup(correctionRecords,q,correctionScope) : null;
       const answer = onlyCorrected ? fixed?.answer : getCacheAnswer(q, cache);
       if (!answer) {
-        if (onlyCorrected) unresolved.push(q.index);
+        unresolved.push(q.index);
         log(`[第${q.index}题] ${fixed?.error || (onlyCorrected ? '未匹配到纠正记录' : '尚无可填答案，请先搜题')}`);
         skipped++;
         continue;
@@ -3871,14 +4074,15 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         log(`[第${q.index}题] ${answer}`);
         filled++;
       } else {
-        if (isExamPreviewPage()) { failed++; break; }
+        if (isExamPreviewPage()) { unresolved.push(q.index);failed++;break; }
         // 重试一次（部分页面需要二次点击才能选中）
         await new Promise(r => setTimeout(r, 200));
-        const ok2 = await autoFillAnswer(q, answer);
+        const ok2 = !shouldSkipQuestion(q.element,q.type) && await autoFillAnswer(q, answer);
         if (ok2) {
           log(`[第${q.index}题] ${answer} (重试成功)`);
           filled++;
         } else {
+          unresolved.push(q.index);
           log(`[第${q.index}题] 填答失败: 题型=${q.type} 答案=${answer}`);
           failed++;
         }
@@ -3888,8 +4092,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       else if ((filled+failed)%10===0) await abortableDelay(0);
     }
 
-    log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`);
-    if (unresolved.length) log(`待核对纠正记录：第 ${unresolved.join('、')} 题。`);
+    if (unresolved.length && isSearching) markPending(unresolved,questions);
+    const review = unresolved.length
+      ? ' | '+(onlyCorrected ? '待核对纠正记录' : '待核对')+'：第 '+unresolved.join('、')+' 题。' : '';
+    log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`+review);
   }
 
   function showSummary() {
@@ -4121,7 +4327,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     async function fillRecognized(item, i) {
       if (!isSearching || !item.answer || shouldSkipQuestion(item.el, item.questionType)) return;
       const fillStart = Date.now();
-      const question={index:i+1,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
+      const question={index:i+1,signature:item.signature,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
         blankCount:item.blankCount || 0,element:item.el,imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
       const correction=corrections?.lookup(correctionRecords,question,correctionScope);
       if (correction?.error && !(item.modelAlternative && corrections.allowsAlternative(question,item.answer,correction.rejectedChoices))) {
@@ -4130,6 +4336,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (correction?.answer) item.answer=correction.answer;
       item.fillAttempted=true;
       const ok = await autoFillAnswer(question, item.answer);
+      item.fillFailed = !ok;
       if (!isSearching) return;
       if (ok) {
         filled++;
@@ -4157,8 +4364,9 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         }
 
         // 查缓存
-        const cacheQuestion = { title: item.ocrTitle, type: item.questionType,
+        const cacheQuestion = { signature:item.signature,title: item.ocrTitle, type: item.questionType,
           options: item.ocrOpts, blankCount: item.blankCount || 0, imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature };
+        if (!stillCurrent(cacheQuestion)) {item.retryAllowed=false;return;}
         const hit = getCacheResult(cacheQuestion);
         if (hit) {
           const cached = hit.answer;
@@ -4177,6 +4385,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
 
         if (!isSearching) return;
 
+        if (!stillCurrent(cacheQuestion)) {item.retryAllowed=false;return;}
         if (!result.error && !isUsableAnswer(cacheQuestion, result.answer)) result.error = '返回答案为空或只有分隔符，请重新搜题';
         if (result.error) {
           item.retryAllowed = result.repairable;
@@ -4226,20 +4435,26 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
           await fillRecognized(item,i);
         }
       }
-      let cache;
+      let cache, revision;
       for (const [i,item] of items.entries()) {
         if (!isSearching) return;
         if (shouldSkipQuestion(item.el,item.questionType)) continue;
-        const q = {id:String(i + 1),title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
+        const q = {id:String(i + 1),signature:item.signature,title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
         if (!q.title || !/^(单选题|多选题|判断题|填空题|简答题|论述题|问答题)$/.test(q.type) || (/单选|多选|判断/.test(q.type) && q.options.length < 2)) continue;
-        const hit = getCacheResult(q,cache ??= readCache());
+        if (!stillCurrent(q)) {item.retryAllowed=false;continue;}
+        // Reuse a read-only snapshot between hits. Our writes and other tabs
+        // invalidate it immediately. Periodically check same-tab callers too.
+        if (!cache || revision!==cacheRevision || i%16===0) {
+          cache=readCache();
+          revision=cacheRevision;
+        }
+        const hit = getCacheResult(q,cache);
         if (hit) {
           const cached = hit.answer;
           logCacheHit(i + 1, hit);
           pendingFills.push({item,i,answer:cached});
           if (!pipeline) {
             await drainFills();
-            cache=undefined;
           }
         } else if (localOnly) {
           item.retryAllowed=false;
@@ -4261,14 +4476,13 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       if (chunk.length) chunks.push(chunk);
       for (const [batchIndex,group] of chunks.entries()) {
         if (!isSearching) return;
-        const active = group.filter(c=>!shouldSkipQuestion(c.item.el,c.item.questionType));
+        const active = group.filter(c=>stillCurrent(c.q) && !shouldSkipQuestion(c.item.el,c.item.questionType));
         if (!active.length) continue;
         if (active.length === 1 || JSON.stringify(active.map(c=>({title:c.q.title,options:c.q.options,type:c.q.type}))).length > 28000) {
           await drainFills();
           for (const c of active) { if (!isSearching) return; await processRecognized(c.item,c.i); }
           continue;
         }
-        for(const c of active)verifyImageQuestion(c.q);
         log(`📨 第 ${batchIndex + 1}/${chunks.length} 批：合并 ${active.length} 道题，等待模型完整回答...`);
         const started = Date.now();
         let result, responded;
@@ -4285,7 +4499,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
             return;
           }
           result=await request;
-          if (!isSearching || !result?.error || !isTemporarySolveError(result.error) || attempt === 2) break;
+          if (!isSearching || !result?.error || result.retryExhausted || !isTemporarySolveError(result.error) || attempt === 2) break;
           const wait = [5000,15000][attempt];
           log(`⏳ 批量请求暂时失败，等待 ${wait/1000} 秒后重试（${attempt+1}/2）`);
           await abortableDelay(wait);
@@ -4301,10 +4515,10 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
             continue;
           }
           for (const c of active) {
-            c.item.retryAllowed = canRepairSolveError(error);
+            c.item.retryAllowed = !result?.retryExhausted && canRepairSolveError(error);
             questionResults.set(c.i+1,{status:'fail',answer:null});
           }
-          log(`⚠ 批量请求失败：${error}；可重试的漏题将在末尾单独补查。`);
+          log(result?.retryExhausted ? `⚠ 接口重试已用尽，保留该批题目待核对：${error}` : `⚠ 批量请求失败：${error}；可重试的漏题将在末尾单独补查。`);
           continue;
         }
         const received = Array.isArray(result.results) ? result.results : [];
@@ -4318,7 +4532,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         const batchCache=loadCache();
         for (const c of active) {
           if (!isSearching) return;
-          if (shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
+          if (!stillCurrent(c.q) || shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
           const answer = validIds ? byId.get(c.q.id) : null;
           if (!isUsableAnswer(c.q,answer)) { fallback.push(c); continue; }
           setCacheAnswer(c.q,answer,batchCache);
@@ -4393,6 +4607,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
           continue;
         }
 
+        const signature = questionSignature(el);
         // 普通文字直接读取；加密字体、图片和公式仍截图识别。
         if (titleEl) {
           try {
@@ -4417,12 +4632,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
           questionType = guessQuestionType(el, ocrOpts);
         }
 
-        // 统计 OCR 填空题空数
-        let ocrBlankCount = 0;
-        if (questionType.includes('填空') && ocrTitle) {
-          const blankMatches = ocrTitle.match(/_{2,}|＿{2,}|…{2,}/g);
-          if (blankMatches) ocrBlankCount = blankMatches.length;
-        }
+        const ocrBlankCount = questionType.includes('填空') ? countBlanks(el,ocrTitle) : 0;
 
         if (ocrTitle || ocrOpts.length > 0) {
           ocrSuccess++;
@@ -4443,7 +4653,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         el.appendChild(tag);
 
         const answerState = getAnswerState(el, questionType);
-        const item = {el, ocrTitle, ocrOpts, questionType, answered: answerState.answered, answerState, blankCount: ocrBlankCount};
+        const item = {el, signature, ocrTitle, ocrOpts, questionType, answered: answerState.answered, answerState, blankCount: ocrBlankCount};
         ocrResults.push(item);
         if (!pageBatch) searchQueue = searchQueue.then(() => processRecognized(item, idx)).catch(error => {
           item.retryAllowed = canRepairSolveError(error.message);
@@ -4465,8 +4675,7 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
       log(`📊 填答完成: 成功 ${filled} | 失败 ${failed}`);
       const repair = await repairUnanswered(ocrResults, {fill: true, delay});
       if (isSearching) {
-        if (repair.remaining.length) lastFlowError=repair.remaining.length<=3
-          ? '第 '+repair.remaining.join('、')+' 题待核对' : repair.remaining.length+' 道题待核对';
+        markPending(repair.remaining,ocrResults);
         const seconds=ms=>(ms/1000).toFixed(1);
         const {start,requests,images,fill,calls}=flowStats;
         log(`⏱ 总计 ${seconds(performance.now()-start)} 秒，搜题 ${calls} 次共 ${seconds(requests)} 秒，图片读取 ${seconds(images)} 秒，填答与确认 ${seconds(fill)} 秒（各阶段可能重叠）`);
@@ -4551,6 +4760,14 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     document.body.appendChild(container);
     applyUiTheme();
 
+    const resultStatus=container.querySelector('#xxt-float-status');
+    resultStatus.addEventListener('click',locatePending);
+    resultStatus.addEventListener('keydown',event=>{
+      if (resultStatus.hasAttribute('role') && (event.key==='Enter' || event.key===' ')) {
+        event.preventDefault();
+        locatePending();
+      }
+    });
     document.getElementById('xxt-float-toggle').addEventListener('click', toggleMinimize);
     document.getElementById('xxt-mobile-settings').addEventListener('click', () => openIosSettingsModal());
     document.getElementById('xxt-float-theme').addEventListener('click', () => {
@@ -4656,6 +4873,20 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
     const capsule = document.getElementById('xxt-float-capsule-info');
     const shortVer = PLUGIN_VERSION.replace(/-local$/, '');
     const stopping = activeFlow && !isSearching;
+    if (!lastFlowError && pendingTargets.length) pendingTargets=[];
+    const pendingCount=pendingTargets.length;
+    const canLocate=!activeFlow && !isSearching && !wasStopped && pendingCount && lastFlowError.endsWith('待核对');
+    if (canLocate && status) {
+      status.setAttribute('role','button');
+      status.tabIndex=0;
+      status.title='点击定位待核对题目，再点跳到下一处';
+      status.style.cursor='pointer';
+      status.style.textDecoration='underline';
+    } else if (status?.hasAttribute('role')) {
+      for (const name of ['role','tabindex','title']) status.removeAttribute(name);
+      status.style.cursor='';
+      status.style.textDecoration='';
+    }
     const redo=document.getElementById('xxt-float-redo');
     if (redo) redo.disabled=activeFlow || isSearching || correctionBusy;
 
@@ -4698,8 +4929,9 @@ if (["https://mooc1.chaoxing.com/exam-ans/mooc2/exam/preview*","https://mooc1-1.
         if (bar) bar.style.width = `${pct}%`;
       } else if (lastFlowError) {
         status.textContent = lastFlowError.endsWith('待核对') ? lastFlowError : '已暂停：' + lastFlowError;
-        if (countEl) countEl.textContent = '异常';
-        if (bar) bar.style.width = `${pct}%`;
+        const pending = lastFlowError.endsWith('待核对') && pendingCount>0;
+        if (countEl) countEl.textContent = pending ? '点左侧定位' : '异常';
+        if (bar) bar.style.width = pending ? (100*Math.max(0,totalCount-pendingCount)/Math.max(1,totalCount))+'%' : `${pct}%`;
       } else if (currentIndex > 0) {
         status.textContent = `完成 ${totalCount}/${totalCount}`;
         if (countEl) countEl.textContent = `${totalCount}/${totalCount}`;
@@ -5354,7 +5586,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 (function () {
   'use strict';
 
-  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.39') + '-local';
+  const PLUGIN_VERSION = (chrome?.runtime?.getManifest?.()?.version || '1.2.40') + '-local';
 
   // 四套界面主题：auto（跟随系统）/ light（浅色毛玻璃）/ paper（暖纸护眼）/ dark（石墨暗夜）
   const UI_THEME_KEY = 'xxt_ui_theme_v1';
@@ -5419,6 +5651,8 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   let activeFlow = false;
   let wasStopped = false;
   let lastFlowError = '';
+  let pendingTargets = [], pendingCursor = 0;
+  const selectionPlans = new WeakMap();
   let flowStats = null;
   const pendingFlowWaits = new Set();
   let requestSequence = 0;
@@ -5433,7 +5667,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   const CACHE_KEY = 'xxt_answer_cache_v2';
 
   // Compare the raw value on each read so another tab's changes are visible.
-  let lastCacheText, lastCache;
+  let lastCacheText, lastCache, cacheRevision=0;
+  window.addEventListener('storage',event=>{
+    if (event.key===CACHE_KEY || event.key===null) cacheRevision++;
+  });
   function readCache() {
     try {
       const raw=localStorage.getItem(CACHE_KEY) || '{}';
@@ -5459,7 +5696,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       // v2 缓存键包含题型，简答题允许完整长文本。
       try {
         const cacheType = JSON.parse(title)[0];
-        if (/简答|论述|问答/.test(cacheType || '')) continue;
+        if (/填空|简答|论述|问答/.test(cacheType || '')) continue;
       } catch (e) { /* 旧键继续按原规则处理。 */ }
       // 单选题缓存了多个字母以外的内容
       if (/^[A-Z]$/.test(answer)) continue; // 合法
@@ -5480,9 +5717,16 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
   function saveCache(cache) {
     const raw=JSON.stringify(cache);
-    localStorage.setItem(CACHE_KEY, raw);
+    try { localStorage.setItem(CACHE_KEY, raw); }
+    catch (error) {
+      if (!['QuotaExceededError','SecurityError'].includes(error?.name)) throw error;
+      if (!flowStats?.cacheWarning) log('普通答案缓存未保存，请检查浏览器存储空间或权限。本轮仍可使用已核对的答案。');
+      if (flowStats) flowStats.cacheWarning = true;
+      return false;
+    }
     lastCacheText=raw;
     lastCache=cache;
+    cacheRevision++;
   }
 
   const corrections = globalThis.XxtAnswerCorrections;
@@ -5555,6 +5799,11 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
   function isUsableAnswer(question, answer) {
     if (typeof answer !== 'string' || !answer.trim()) return false;
+    if (/填空/.test(question.type)) return !!blankParts(answer,question.blankCount);
+    if (/单选|多选/.test(question.type)) {
+      const labels = (question.options || []).map((o,i)=>String(o).match(/^\s*([A-Z])[.、．:：\s]/)?.[1] || String.fromCharCode(65+i));
+      if (!validLetters(answer,question.type,labels)) return false;
+    }
     return !/简答|论述|问答/.test(question.type || '') || /[\p{L}\p{N}]/u.test(answer);
   }
 
@@ -5671,6 +5920,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       result = result || {error: '返回答案为空，请重新搜题'};
       if (!result.error && !isUsableAnswer(question, result.answer)) result.error = '返回答案为空或只有分隔符，请重新搜题';
       if (!result.error) return result;
+      if (result.retryExhausted) return {...result,repairable:false};
       result.repairable = canRepairSolveError(result.error);
       if (!isTemporarySolveError(result.error) || attempt === maxRetries) return result;
       const wait = [5000, 15000][attempt];
@@ -5688,8 +5938,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     for (let i = 0; i < items.length && isSearching; i++) {
       const item = items[i];
       const q = {index: item.index || i + 1, element: item.element || item.el,
-        title: item.title ?? item.ocrTitle, options: item.options || item.ocrOpts || [],
+        signature:item.signature, title: item.title ?? item.ocrTitle, options: item.options || item.ocrOpts || [],
         type: item.type || item.questionType || '', blankCount: item.blankCount || 0, imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
+      if (item.unreadable || !stillCurrent(q)) {
+        remaining.push(q.index);
+        log('[第'+q.index+'题] 题干、原图或选项已变化，请重新识题。');
+        questionResults.set(q.index, {status:'fail',answer:null});
+        continue;
+      }
       const existing = getAnswerState(q.element, q.type);
       if (existing.protected) {
         remaining.push(q.index);
@@ -5698,6 +5954,11 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         continue;
       }
       if (existing.answered) {
+        if (fill && item.fillFailed && /填空|简答|论述|问答/.test(q.type)) {
+          remaining.push(q.index);
+          questionResults.set(q.index,{status:'fail',answer:item.answer});
+          continue;
+        }
         if (fill && item.fillAttempted && pageAdapter?.kind==='homework' && /单选|多选/.test(q.type)) {
           const id=q.element.id.match(/^question(\d+)$/)?.[1];
           const card=id && document.getElementById('answerSheet'+id);
@@ -5730,7 +5991,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         log(`[第${q.index}题] ⚠ 识别仍不完整，需要手动检查`);
         continue;
       }
-      if (q.type.includes('填空') && !q.blankCount) q.blankCount = (q.title.match(/_{2,}|＿{2,}|…{2,}/g) || []).length;
+      if (q.type.includes('填空') && !q.blankCount) q.blankCount = countBlanks(q.element,q.title);
       const correction=corrections?.lookup(correctionRecords,q,correctionScope);
       if(correction?.error) {remaining.push(q.index);log(`[第${q.index}题] ${correction.error}`);continue;}
       let answer = correction?.answer || item.answer || getCacheAnswer(q);
@@ -5742,6 +6003,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         log(`[第${q.index}题] 🔄 补查答案（仅一轮）`);
         const result = await solveWithRetry(q, q.index, 0);
         if (!isSearching || result.cancelled) break;
+        if (!stillCurrent(q)) { remaining.push(q.index); continue; }
         if (result.error) log(`[第${q.index}题] ⚠ 补查失败：${result.error}`);
         else {
           answer = result.answer;
@@ -5753,7 +6015,9 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       }
       if (!isSearching) break;
       if (!answer) { remaining.push(q.index); continue; }
-      if (shouldSkipQuestion(q.element, q.type)) continue;
+      const now=getAnswerState(q.element,q.type);
+      if (now.protected) {remaining.push(q.index);continue;}
+      if (now.answered) continue;
       if (fill && !await autoFillAnswer(q, answer)) {
         remaining.push(q.index);
         questionResults.set(q.index, {status: 'fail', answer});
@@ -5774,7 +6038,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   function canReadQuestionText(element, forStem = false, readStem) {
     if (!element) return false;
     const doc = element.ownerDocument;
-    if (doc.getElementById('cxSecretStyle') || doc.querySelector('link[href*="cxsecret" i]')) return false;
+    if (doc.getElementById('cxSecretStyle')) return false;
+    for (const link of doc.getElementsByTagName('link')) {
+      if (/cxsecret/i.test(link.getAttribute('href') || '')) return false;
+    }
     const secret = '[class*="font-cxsecret"], [class*="fontCxSecret"]';
     if (element.closest(secret)) return false;
     const text = forStem ? (readStem?.() ?? semanticStemText(element)) : element.textContent || '';
@@ -5839,6 +6106,26 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     return results.length === optionElements.length ? results : [];
   }
 
+  // Bind a result to the page, prompt and displayed option order observed before
+  // any asynchronous OCR / model work. Selection classes and our own tags are excluded.
+  function questionSignature(el) {
+    const heading=el.querySelector(titleSelector);
+    const stem=heading ? semanticStemText(stemBody(heading) || heading) :
+      [...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('');
+    const options=[...el.querySelectorAll('ul.Zy_ulTop > li, div.answerBg')].map((row,i)=>[
+      getOptionLetter(row,i),row.querySelector('span[class*="num_option"]')?.getAttribute('data'),
+      semanticQuestionText(row.querySelector('a.after, div.after, span.after, .answer_p') || row)
+    ]);
+    return JSON.stringify([location.href,el.id,el.querySelector('[name="questionId"]')?.value,
+      el.querySelector('.colorShallow, .newZy_TItle')?.textContent,stem,options,
+      [...el.querySelectorAll('img')].filter(n=>!n.closest('.mark_answer,.xxt-answer-tag,.xxt-ocr-tag,.edui-editor'))
+        .map(n=>n.currentSrc || n.getAttribute('data-original') || n.src)]);
+  }
+  function stillCurrent(q) {
+    if (q.signature && (!q.element?.isConnected || questionSignature(q.element)!==q.signature)) return false;
+    try { verifyImageQuestion(q); return true; } catch { return false; }
+  }
+
   const imageQuestions=new WeakMap();
   const titleSelector='h3.mark_name, .mark_name, h3[class*="mark"], div.Zy_TItle, div.stem_answer div.clearfix, .qtContent';
   function questionHeading(element) {
@@ -5854,12 +6141,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
   function verifyImageQuestion(q){if(q.imageKey && (!q.vision?.length || !q.element || globalThis.XxtVision.describe(q.element).signature!==q.imageSignature))throw Error('题目原图或选项已变化，请重新识题。');}
   async function readImageQuestion(el,index){
     const V=globalThis.XxtVision,description=V.describe(el),old=imageQuestions.get(el);
-    if(old?.signature===description.signature)return {...await flowWait(old.promise),index:index+1,element:el};
+    const signature = questionSignature(el);
+    if(old?.signature===description.signature)return {...await flowWait(old.promise),index:index+1,element:el,signature};
     const promise=(async()=>{
       const hint=el.querySelector('span.colorShallow,.colorShallow,span.newZy_TItle');
       const type=normalizeQuestionType(hint?.textContent||el.getAttribute('typename')||guessQuestionType(el,description.options));
       if(!type)throw Error('图片题题型未确认。');
-      const blankCount=type.includes('填空')?el.querySelectorAll('input[type="text"],textarea,[contenteditable="true"]').length:0;
+      const blankCount=type.includes('填空')?countBlanks(el,description.stem?.text):0;
       const controller=new AbortController();
       const nativeImages=description.images.filter(image=>new URL(V.imageUrl(image.url)).hostname==='mooc1-api.chaoxing.com');
       const pageImages=description.images.filter(image=>!nativeImages.includes(image));
@@ -5869,14 +6157,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       const loaded={images:description.images.map(image=>files.find(file=>file.label===image.label))};
       if(loaded?.error)throw Error(loaded.error);if(V.describe(el).signature!==description.signature)throw Error('读取原图期间题目已变化，请重试。');
       const q=await V.compose(description,loaded.images,type,blankCount),answerState=getAnswerState(el,type);
-      return {...q,imageSignature:description.signature,index:index+1,element:el,answerState,answered:answerState.answered};
+      return {...q,signature,imageSignature:description.signature,index:index+1,element:el,answerState,answered:answerState.answered};
     })();imageQuestions.set(el,{signature:description.signature,promise});
     try{return await flowWait(promise);}catch(error){if(imageQuestions.get(el)?.promise===promise)imageQuestions.delete(el);throw error;}
   }
 
   // ==================== 题目提取 ====================
 
-  async function extractQuestions() {
+  async function extractQuestions(keepMissing=false) {
     const questions = [];
     let qList = document.querySelectorAll('div[id^="question"].questionLi');
     if (qList.length === 0) qList = document.querySelectorAll('div[id^="question"]');
@@ -5891,8 +6179,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       try {
         const q = await extractOneQuestion(qList[idx], idx);
         if (q.title.trim()) questions.push(q);
+        else if (keepMissing) questions.push({...q,unreadable:true,retryAllowed:false});
       } catch(error) {
         if (!hasImageQuestion(qList[idx])) throw error;
+        if (keepMissing) questions.push({index:idx+1,element:qList[idx],type:'',title:'',options:[],unreadable:true,retryAllowed:false});
         log(`[第${idx + 1}题] 原图不可用，已保留为待处理，其余题目继续：${error.message}`);
       }
     }
@@ -5907,6 +6197,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       title: '',
       options: [],
       element: el,
+      signature: questionSignature(el),
       answered: false,
       blankCount: 0
     };
@@ -5975,17 +6266,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     }
     question.type = normalizeQuestionType(question.type);
 
-    // --- 统计填空题的空数 ---
-    if (question.type.includes('填空')) {
-      const blankMatches = question.title.match(/_{2,}|＿{2,}|…{2,}/g);
-      if (blankMatches) {
-        question.blankCount = blankMatches.length;
-      } else {
-        // 通过页面上的输入框数量推断
-        const inputCount = el.querySelectorAll('input[type="text"], textarea, [contenteditable="true"]').length;
-        if (inputCount > 0) question.blankCount = inputCount;
-      }
-    }
+    if (question.type.includes('填空')) question.blankCount = countBlanks(el,question.title);
 
     // --- 识别题目中的图片内容（公式、图表等） ---
     if (window.xxtOcr?.isReady()) {
@@ -6092,6 +6373,31 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
   // 只有真实答案才算已作答；富文本空标签和题目元数据不计入。
   function getAnswerState(el, type = '') {
+    const state = readAnswerState(el,type);
+    if (state.protected) return state;
+    const plan = selectionPlans.get(el);
+    if (plan && state.answered) {
+      const q = {element:el, type:plan.type};
+      const exact = isExamPreviewPage()
+        ? pageAdapter.auditChoice(q,plan.letters)?.state === 'saved'
+        : matchesChoice(choiceControls(q),[...plan.letters]);
+      const id = el.id.match(/^question(\d+)$/)?.[1];
+      const card = id && document.getElementById('answerSheet'+id);
+      if (!exact || (card && !card.classList.contains('active')) ||
+          (plan.signature && questionSignature(el)!==plan.signature)) {
+        return {answered:false,protected:true,reason:'上次多选未完整确认，保留已有选择，请核对本题'};
+      }
+    }
+    if (type.includes('填空') && state.answered) {
+      const fields = blankFields(el);
+      if (fields.length > 1 && fields.some(n=>!hasBlankText(blankValue(n)))) {
+        return {answered:false,protected:true,reason:'填空未填完整，已保留原有内容，请核对本题'};
+      }
+    }
+    return state;
+  }
+
+  function readAnswerState(el, type) {
     const nonBlank = value => String(value || '').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').length > 0;
     const hasContent = node => {
       const copy = node.cloneNode(true);
@@ -6319,7 +6625,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     totalCount = 0;
     updateFloatBtn();
     try {
-    const questions = await extractQuestions();
+    const questions = await extractQuestions(true);
     if (!isSearching) return;
     if (questions.length === 0) {
       log('未检测到题目，请确认当前页面是作业页');
@@ -6341,6 +6647,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         updateFloatBtn();
 
         const q = questions[i];
+        if (q.unreadable || !stillCurrent(q)) {
+          questionResults.set(q.index,{status:'fail',answer:null});
+          continue;
+        }
 
         // 跳过已答过的题目
         if (shouldSkipQuestion(q.element, q.type)) {
@@ -6368,6 +6678,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         log(`[第${currentIndex}题] 🔍 正在搜索答案...`);
         const searchStart = Date.now();
         const result = await solveWithRetry(q, currentIndex);
+        if (!stillCurrent(q)) { q.retryAllowed=false; continue; }
         const searchTime = ((Date.now() - searchStart) / 1000).toFixed(1);
 
         if (!isSearching) break;
@@ -6396,6 +6707,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
       const repair = isSearching ? await repairUnanswered(questions, {delay}) : null;
       if (isSearching) {
+        markPending(repair.remaining,questions);
         log(repair.remaining.length ? '⚠ 搜题结束，仍有无答案题目需要检查。' : '🎉 全部搜题完成！');
         showSummary();
       }
@@ -6407,6 +6719,32 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (!wasStopped) totalCount = currentIndex;
       updateFloatBtn();
     }
+  }
+
+  function markPending(indices,items) {
+    const pending = new Set(indices);
+    pendingCursor=0;
+    pendingTargets=[];
+    if (!pending.size) return;
+    for (const [i,item] of items.entries()) {
+      const index=item.index || i+1;
+      if (pending.has(index)) pendingTargets.push({index,element:item.element || item.el});
+    }
+    lastFlowError = pending.size<=3
+      ? '第 '+indices.join('、')+' 题待核对' : pending.size+' 道题待核对';
+  }
+
+  // Navigate only through the current page. Never simulate a choice, save or next button.
+  function locatePending() {
+    if (activeFlow || isSearching || wasStopped || !lastFlowError.endsWith('待核对')) return;
+    for (let i=0;i<pendingTargets.length;i++) {
+      const target=pendingTargets[pendingCursor++ % pendingTargets.length];
+      if (!target.element?.isConnected) continue;
+      target.element.scrollIntoView?.({block:'center',behavior:'auto'});
+      log('已定位第 '+target.index+' 题，未更改答案。');
+      return;
+    }
+    log('原题已离开当前页面，请重新识题。');
   }
 
   function stopSearch() {
@@ -6464,12 +6802,16 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
   async function performFill(question, answer) {
     if (activeFlow && !isSearching) return false;
-    try{verifyImageQuestion(question);}catch(error){log(error.message);return false;}
+    if (!stillCurrent(question)) {log('题干、原图或选项已变化，请重新识题。');return false;}
     const preview = isExamPreviewPage();
     const examChoice = pageAdapter?.kind === 'exam' && /单选|多选|判断/.test(question.type);
     const matched = examChoice && getCorrection(question);
+    if (/多选/.test(question.type) && !question.redo && question.element) {
+      selectionPlans.set(question.element,{type:question.type,letters:choiceLetters(answer),signature:question.signature});
+    }
     const ok = await (pageAdapter?.autoFillAnswer
       ? pageAdapter.autoFillAnswer(question, answer) : fillAnswerControls(question, answer));
+    if (ok && !stillCurrent(question)) return false;
     if (ok && examChoice && corrections && correctionScope && question.title) {
       if (!preview) {
         try {
@@ -6577,11 +6919,25 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       && options.every(o=>optionIsSelected(o.element)===letters.includes(o.letter));
   }
 
+  function choiceLetters(answer) {
+    return String(answer || '').replace(/[,，、\s]/g,'').toUpperCase();
+  }
+
+  // A confirmed correction may contain one letter even for a multi-choice item.
+  function validLetters(answer,type,labels) {
+    const letters=choiceLetters(answer);
+    return /^[A-Z]+$/.test(letters) && (!/单选/.test(type) || letters.length===1) &&
+      new Set(letters).size===letters.length && new Set(labels).size===labels.length &&
+      [...letters].every(l=>labels.includes(l));
+  }
+
   async function fillChoice(question, answer) {
-    const letters = [...new Set(answer.replace(/[,，、\s]/g, '').toUpperCase()
-      .split('').filter(c => /[A-Z]/.test(c)))];
-    log(`[填答] 需要选择: ${letters.join(',')}`);
+    const letters = [...choiceLetters(answer)];
     const options = choiceControls(question);
+    if (!validLetters(answer,question.type,options.map(o=>o.letter))) {
+      log('[填答] 答案与页面选项不匹配，未点击。');
+      return false;
+    }
     if (question.redo && /多选/.test(question.type)) {
       for (const opt of options) {
         if (!isSearching) return false;
@@ -6594,9 +6950,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     let filled = 0;
     for (const letter of letters) {
       if (activeFlow && !isSearching) break;
-      if (pageAdapter?.isBlocked?.()) break;
+      if (pageAdapter?.isBlocked?.() || !stillCurrent(question)) return false;
       const option = options.find(item => item.letter === letter);
-      if (option && await clickOption(option.element)) filled++;
+      if (!option?.element?.isConnected || !await clickOption(option.element)) return false;
+      filled++;
     }
     if (!filled && !pageAdapter?.isBlocked?.()) log('[填答] 未检测到选项实际选中，请核对页面控件');
     return letters.length > 0 && filled === letters.length &&
@@ -6610,7 +6967,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     if (options.length === 2 && wanted) {
       const recognized = await recognizeQuestionOptions(question.element);
       const meanings = corrections.optionsOf({options: recognized}).map(o => corrections.judgementMeaning(o.text));
-      if (meanings.includes('对') && meanings.includes('错')) return clickOption(options[meanings.indexOf(wanted)]);
+      if (stillCurrent(question) && meanings.includes('对') && meanings.includes('错')) return clickOption(options[meanings.indexOf(wanted)]);
     }
     log('[填答] 判断题答案或正反选项无法确认，请核对本题');
     return false;
@@ -6682,94 +7039,63 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
 
   // 填空题：向编辑器插入文本
-  function fillBlank(question, answer) {
-    const blanks = answer.split('|').map(s => s.trim());
-    let filled = 0;
+  const hasBlankText = value => /[^\s\u200B-\u200D\u2060\uFEFF]/.test(value || '');
+  function blankParts(answer,count) {
+    const parts = String(answer || '').split('|').map(s=>s.trim());
+    return (!count || count===parts.length) && parts.every(hasBlankText) &&
+      !/["']answer["']\s*:/.test(answer) ? parts : null;
+  }
 
-    // 收集所有可能的填空输入区域
-    let answerDivs = question.element.querySelectorAll('div.Answer');
-    if (answerDivs.length === 0) {
-      answerDivs = question.element.querySelectorAll('div.answerTip, div.write-tip-wrap, div[id^="answer"]');
-    }
-
-    answerDivs.forEach((div, i) => {
-      const text = blanks[i] || blanks[0] || '';
-      if (!text) return;
-
-      // 方式1：UEditor API
-      const editorDiv = div.querySelector('.edui-editor');
-      if (editorDiv) {
-        const editorId = editorDiv.id;
-        try {
-          if (window.UE && typeof UE.getEditor === 'function') {
-            const editor = UE.getEditor(editorId);
-            if (editor && editor.setContent) {
-              editor.setContent(text);
-              filled++;
-              return;
-            }
-          }
-        } catch (e) { /* 降级 */ }
-
-        const editable = div.querySelector('[contenteditable="true"]');
-        if (editable) {
-          editable.textContent = text;
-          editable.dispatchEvent(new Event('input', { bubbles: true }));
-          filled++;
-          return;
-        }
-
-        const iframe = div.querySelector('iframe');
-        if (iframe && iframe.contentDocument) {
-          iframe.contentDocument.body.textContent = text;
-          iframe.contentDocument.body.dispatchEvent(new Event('input', { bubbles: true }));
-          filled++;
-          return;
-        }
-      }
-
-      const textarea = div.querySelector('textarea');
-      if (textarea) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-        if (setter) setter.call(textarea, text);
-        else textarea.value = text;
-        textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        textarea.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-        return;
-      }
-
-      const input = div.querySelector('input[type="text"]');
-      if (input) {
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-        if (setter) setter.call(input, text);
-        else input.value = text;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-        return;
-      }
+  // A rich editor, its iframe and its submission textarea represent one logical field.
+  function blankFields(el) {
+    return [...el.querySelectorAll('.edui-editor,input[type="text"],textarea,[contenteditable="true"]')].filter(node=>{
+      if (node.parentElement?.closest('.edui-editor,[contenteditable="true"]')) return false;
+      if (node.matches('textarea') && node.parentElement.querySelector('.edui-editor')) return false;
+      return !node.closest('[hidden],.mark_answer,.xxt-answer-tag,.xxt-ocr-tag') &&
+        !node.matches('input[type="text"][style*="display: none"],input[type="text"][style*="display:none"]');
     });
+  }
+  function countBlanks(el,title) {
+    return blankFields(el).length || (String(title || '').match(/_{2,}|＿{2,}|…{2,}/g) || []).length;
+  }
+  function blankTarget(node) {
+    if (!node.matches('.edui-editor')) return node;
+    try {
+      return node.querySelector('[contenteditable="true"]') || node.querySelector('iframe')?.contentDocument?.body;
+    } catch { return null; }
+  }
+  function blankValue(node) {
+    const target = blankTarget(node);
+    const value = target?.value ?? target?.textContent ?? '';
+    return value === target?.getAttribute('data-placeholder') ? '' : value.trim();
+  }
 
-    // 回退：在整个题目元素中找 input/textarea
-    if (filled === 0) {
-      const inputs = question.element.querySelectorAll('input[type="text"], textarea');
-      inputs.forEach((input, i) => {
-        const text = blanks[i] || blanks[0] || '';
-        if (!text) return;
-        const setter = Object.getOwnPropertyDescriptor(
-          (input.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement).prototype, 'value'
-        )?.set;
-        if (setter) setter.call(input, text);
-        else input.value = text;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        filled++;
-      });
+  function fillBlank(question, answer) {
+    const fields = blankFields(question.element);
+    const parts = blankParts(answer,fields.length);
+    if (!parts || !fields.length || (question.blankCount && fields.length!==question.blankCount)) return false;
+    const writable = n=>n?.isConnected && !n.disabled && !n.readOnly;
+    if (fields.some(n=>!writable(blankTarget(n)) || hasBlankText(blankValue(n)))) return false;
+    for (const [i,node] of fields.entries()) {
+      const target = blankTarget(node);
+      if (!writable(target) || hasBlankText(blankValue(node)) || (activeFlow && !isSearching)) return false;
+      const value = parts[i];
+      if (node.matches('.edui-editor') && window.UE?.getEditor) {
+        const editor = window.UE.getEditor(node.id);
+        if (editor?.setContent) { editor.setContent(value); continue; }
+      }
+      if (target.matches('input,textarea')) {
+        const proto = target.tagName==='TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+        if (setter) setter.call(target,value);
+        else target.value=value;
+      } else target.textContent=value;
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+      target.dispatchEvent(new Event('change',{bubbles:true}));
     }
-
-    log(`[填答] 填空题: ${filled} 个空已填入`);
-    return filled > 0;
+    const verified = fields.every((node,i)=>node.isConnected && blankValue(node)===parts[i]);
+    log(verified ? '[填答] 已核对 '+fields.length+' 个空' : '[填答] 填空回读不一致，请核对。');
+    return verified;
   }
 
   // 清除当前作业页已选/已填答案（仅清理答案本身，不触碰题目元数据；考试预览禁止清空）
@@ -6850,6 +7176,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     if (isSearching || activeFlow || correctionBusy) { log('当前任务尚未结束，请先停止再清空；已有答案已保留。'); return; }
     if (isExamPreviewPage()) { log('考试预览保留已有答案，请在页面上手动更改。'); return; }
     const cleared = clearAllAnswers();
+    for (const el of document.querySelectorAll('.questionLi,.singleQuesId,.divQuestion,.TiMu')) selectionPlans.delete(el);
     questionResults.clear();
     currentIndex=totalCount=0;
     lastFlowError='';
@@ -6880,7 +7207,9 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     const settings = typeof chrome !== 'undefined' && chrome.runtime?.sendMessage ? await sendToBackground('getSettings') : {};
     selectCacheNamespace(settings);
     if (pageAdapter?.synchronizeExisting && !await pageAdapter.synchronizeExisting()) return;
-    const questions = await extractQuestions();
+    const questions = await extractQuestions(true);
+    currentIndex=0;
+    totalCount=questions.length;
     const cache = loadCache();
     let filled = 0, failed = 0, skipped = 0;
     const unresolved = [];
@@ -6889,9 +7218,12 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
     for (const q of questions) {
       if ((activeFlow && !isSearching) || pageAdapter?.isBlocked?.()) break;
+      currentIndex=q.index;
+      if (q.unreadable || !stillCurrent(q)) {unresolved.push(q.index);skipped++;continue;}
       // 已作答的题目跳过，避免重复点击导致取消选中
       const currentState = getAnswerState(q.element,q.type);
       if (currentState.answered || currentState.protected) {
+        if (currentState.protected) unresolved.push(q.index);
         log(`[第${q.index}题] ${currentState.reason || '已有答案'}，跳过`);
         skipped++;
         continue;
@@ -6900,7 +7232,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       const fixed = onlyCorrected ? corrections.lookup(correctionRecords,q,correctionScope) : null;
       const answer = onlyCorrected ? fixed?.answer : getCacheAnswer(q, cache);
       if (!answer) {
-        if (onlyCorrected) unresolved.push(q.index);
+        unresolved.push(q.index);
         log(`[第${q.index}题] ${fixed?.error || (onlyCorrected ? '未匹配到纠正记录' : '尚无可填答案，请先搜题')}`);
         skipped++;
         continue;
@@ -6912,14 +7244,15 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         log(`[第${q.index}题] ${answer}`);
         filled++;
       } else {
-        if (isExamPreviewPage()) { failed++; break; }
+        if (isExamPreviewPage()) { unresolved.push(q.index);failed++;break; }
         // 重试一次（部分页面需要二次点击才能选中）
         await new Promise(r => setTimeout(r, 200));
-        const ok2 = await autoFillAnswer(q, answer);
+        const ok2 = !shouldSkipQuestion(q.element,q.type) && await autoFillAnswer(q, answer);
         if (ok2) {
           log(`[第${q.index}题] ${answer} (重试成功)`);
           filled++;
         } else {
+          unresolved.push(q.index);
           log(`[第${q.index}题] 填答失败: 题型=${q.type} 答案=${answer}`);
           failed++;
         }
@@ -6929,8 +7262,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       else if ((filled+failed)%10===0) await abortableDelay(0);
     }
 
-    log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`);
-    if (unresolved.length) log(`待核对纠正记录：第 ${unresolved.join('、')} 题。`);
+    if (unresolved.length && isSearching) markPending(unresolved,questions);
+    const review = unresolved.length
+      ? ' | '+(onlyCorrected ? '待核对纠正记录' : '待核对')+'：第 '+unresolved.join('、')+' 题。' : '';
+    log(`填答完成: 成功 ${filled} | 失败 ${failed} | 跳过 ${skipped}`+review);
   }
 
   function showSummary() {
@@ -7162,7 +7497,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     async function fillRecognized(item, i) {
       if (!isSearching || !item.answer || shouldSkipQuestion(item.el, item.questionType)) return;
       const fillStart = Date.now();
-      const question={index:i+1,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
+      const question={index:i+1,signature:item.signature,title:item.ocrTitle,type:item.questionType,options:item.ocrOpts,
         blankCount:item.blankCount || 0,element:item.el,imageKey:item.imageKey,vision:item.vision,imageSignature:item.imageSignature};
       const correction=corrections?.lookup(correctionRecords,question,correctionScope);
       if (correction?.error && !(item.modelAlternative && corrections.allowsAlternative(question,item.answer,correction.rejectedChoices))) {
@@ -7171,6 +7506,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (correction?.answer) item.answer=correction.answer;
       item.fillAttempted=true;
       const ok = await autoFillAnswer(question, item.answer);
+      item.fillFailed = !ok;
       if (!isSearching) return;
       if (ok) {
         filled++;
@@ -7198,8 +7534,9 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         }
 
         // 查缓存
-        const cacheQuestion = { title: item.ocrTitle, type: item.questionType,
+        const cacheQuestion = { signature:item.signature,title: item.ocrTitle, type: item.questionType,
           options: item.ocrOpts, blankCount: item.blankCount || 0, imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature };
+        if (!stillCurrent(cacheQuestion)) {item.retryAllowed=false;return;}
         const hit = getCacheResult(cacheQuestion);
         if (hit) {
           const cached = hit.answer;
@@ -7218,6 +7555,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
 
         if (!isSearching) return;
 
+        if (!stillCurrent(cacheQuestion)) {item.retryAllowed=false;return;}
         if (!result.error && !isUsableAnswer(cacheQuestion, result.answer)) result.error = '返回答案为空或只有分隔符，请重新搜题';
         if (result.error) {
           item.retryAllowed = result.repairable;
@@ -7267,20 +7605,26 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
           await fillRecognized(item,i);
         }
       }
-      let cache;
+      let cache, revision;
       for (const [i,item] of items.entries()) {
         if (!isSearching) return;
         if (shouldSkipQuestion(item.el,item.questionType)) continue;
-        const q = {id:String(i + 1),title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
+        const q = {id:String(i + 1),signature:item.signature,title:item.ocrTitle,options:item.ocrOpts || [],type:item.questionType,blankCount:item.blankCount || 0,imageKey:item.imageKey,vision:item.vision,element:item.el,imageSignature:item.imageSignature};
         if (!q.title || !/^(单选题|多选题|判断题|填空题|简答题|论述题|问答题)$/.test(q.type) || (/单选|多选|判断/.test(q.type) && q.options.length < 2)) continue;
-        const hit = getCacheResult(q,cache ??= readCache());
+        if (!stillCurrent(q)) {item.retryAllowed=false;continue;}
+        // Reuse a read-only snapshot between hits. Our writes and other tabs
+        // invalidate it immediately. Periodically check same-tab callers too.
+        if (!cache || revision!==cacheRevision || i%16===0) {
+          cache=readCache();
+          revision=cacheRevision;
+        }
+        const hit = getCacheResult(q,cache);
         if (hit) {
           const cached = hit.answer;
           logCacheHit(i + 1, hit);
           pendingFills.push({item,i,answer:cached});
           if (!pipeline) {
             await drainFills();
-            cache=undefined;
           }
         } else if (localOnly) {
           item.retryAllowed=false;
@@ -7302,14 +7646,13 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       if (chunk.length) chunks.push(chunk);
       for (const [batchIndex,group] of chunks.entries()) {
         if (!isSearching) return;
-        const active = group.filter(c=>!shouldSkipQuestion(c.item.el,c.item.questionType));
+        const active = group.filter(c=>stillCurrent(c.q) && !shouldSkipQuestion(c.item.el,c.item.questionType));
         if (!active.length) continue;
         if (active.length === 1 || JSON.stringify(active.map(c=>({title:c.q.title,options:c.q.options,type:c.q.type}))).length > 28000) {
           await drainFills();
           for (const c of active) { if (!isSearching) return; await processRecognized(c.item,c.i); }
           continue;
         }
-        for(const c of active)verifyImageQuestion(c.q);
         log(`📨 第 ${batchIndex + 1}/${chunks.length} 批：合并 ${active.length} 道题，等待模型完整回答...`);
         const started = Date.now();
         let result, responded;
@@ -7326,7 +7669,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
             return;
           }
           result=await request;
-          if (!isSearching || !result?.error || !isTemporarySolveError(result.error) || attempt === 2) break;
+          if (!isSearching || !result?.error || result.retryExhausted || !isTemporarySolveError(result.error) || attempt === 2) break;
           const wait = [5000,15000][attempt];
           log(`⏳ 批量请求暂时失败，等待 ${wait/1000} 秒后重试（${attempt+1}/2）`);
           await abortableDelay(wait);
@@ -7342,10 +7685,10 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
             continue;
           }
           for (const c of active) {
-            c.item.retryAllowed = canRepairSolveError(error);
+            c.item.retryAllowed = !result?.retryExhausted && canRepairSolveError(error);
             questionResults.set(c.i+1,{status:'fail',answer:null});
           }
-          log(`⚠ 批量请求失败：${error}；可重试的漏题将在末尾单独补查。`);
+          log(result?.retryExhausted ? `⚠ 接口重试已用尽，保留该批题目待核对：${error}` : `⚠ 批量请求失败：${error}；可重试的漏题将在末尾单独补查。`);
           continue;
         }
         const received = Array.isArray(result.results) ? result.results : [];
@@ -7359,7 +7702,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         const batchCache=loadCache();
         for (const c of active) {
           if (!isSearching) return;
-          if (shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
+          if (!stillCurrent(c.q) || shouldSkipQuestion(c.item.el,c.item.questionType)) continue;
           const answer = validIds ? byId.get(c.q.id) : null;
           if (!isUsableAnswer(c.q,answer)) { fallback.push(c); continue; }
           setCacheAnswer(c.q,answer,batchCache);
@@ -7434,6 +7777,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
           continue;
         }
 
+        const signature = questionSignature(el);
         // 普通文字直接读取；加密字体、图片和公式仍截图识别。
         if (titleEl) {
           try {
@@ -7458,12 +7802,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
           questionType = guessQuestionType(el, ocrOpts);
         }
 
-        // 统计 OCR 填空题空数
-        let ocrBlankCount = 0;
-        if (questionType.includes('填空') && ocrTitle) {
-          const blankMatches = ocrTitle.match(/_{2,}|＿{2,}|…{2,}/g);
-          if (blankMatches) ocrBlankCount = blankMatches.length;
-        }
+        const ocrBlankCount = questionType.includes('填空') ? countBlanks(el,ocrTitle) : 0;
 
         if (ocrTitle || ocrOpts.length > 0) {
           ocrSuccess++;
@@ -7484,7 +7823,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         el.appendChild(tag);
 
         const answerState = getAnswerState(el, questionType);
-        const item = {el, ocrTitle, ocrOpts, questionType, answered: answerState.answered, answerState, blankCount: ocrBlankCount};
+        const item = {el, signature, ocrTitle, ocrOpts, questionType, answered: answerState.answered, answerState, blankCount: ocrBlankCount};
         ocrResults.push(item);
         if (!pageBatch) searchQueue = searchQueue.then(() => processRecognized(item, idx)).catch(error => {
           item.retryAllowed = canRepairSolveError(error.message);
@@ -7506,8 +7845,7 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
       log(`📊 填答完成: 成功 ${filled} | 失败 ${failed}`);
       const repair = await repairUnanswered(ocrResults, {fill: true, delay});
       if (isSearching) {
-        if (repair.remaining.length) lastFlowError=repair.remaining.length<=3
-          ? '第 '+repair.remaining.join('、')+' 题待核对' : repair.remaining.length+' 道题待核对';
+        markPending(repair.remaining,ocrResults);
         const seconds=ms=>(ms/1000).toFixed(1);
         const {start,requests,images,fill,calls}=flowStats;
         log(`⏱ 总计 ${seconds(performance.now()-start)} 秒，搜题 ${calls} 次共 ${seconds(requests)} 秒，图片读取 ${seconds(images)} 秒，填答与确认 ${seconds(fill)} 秒（各阶段可能重叠）`);
@@ -7592,6 +7930,14 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     document.body.appendChild(container);
     applyUiTheme();
 
+    const resultStatus=container.querySelector('#xxt-float-status');
+    resultStatus.addEventListener('click',locatePending);
+    resultStatus.addEventListener('keydown',event=>{
+      if (resultStatus.hasAttribute('role') && (event.key==='Enter' || event.key===' ')) {
+        event.preventDefault();
+        locatePending();
+      }
+    });
     document.getElementById('xxt-float-toggle').addEventListener('click', toggleMinimize);
     document.getElementById('xxt-mobile-settings').addEventListener('click', () => openIosSettingsModal());
     document.getElementById('xxt-float-theme').addEventListener('click', () => {
@@ -7697,6 +8043,20 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
     const capsule = document.getElementById('xxt-float-capsule-info');
     const shortVer = PLUGIN_VERSION.replace(/-local$/, '');
     const stopping = activeFlow && !isSearching;
+    if (!lastFlowError && pendingTargets.length) pendingTargets=[];
+    const pendingCount=pendingTargets.length;
+    const canLocate=!activeFlow && !isSearching && !wasStopped && pendingCount && lastFlowError.endsWith('待核对');
+    if (canLocate && status) {
+      status.setAttribute('role','button');
+      status.tabIndex=0;
+      status.title='点击定位待核对题目，再点跳到下一处';
+      status.style.cursor='pointer';
+      status.style.textDecoration='underline';
+    } else if (status?.hasAttribute('role')) {
+      for (const name of ['role','tabindex','title']) status.removeAttribute(name);
+      status.style.cursor='';
+      status.style.textDecoration='';
+    }
     const redo=document.getElementById('xxt-float-redo');
     if (redo) redo.disabled=activeFlow || isSearching || correctionBusy;
 
@@ -7739,8 +8099,9 @@ if (["https://mooc1.chaoxing.com/mooc-ans/mooc2/exam/start*","https://mooc1.chao
         if (bar) bar.style.width = `${pct}%`;
       } else if (lastFlowError) {
         status.textContent = lastFlowError.endsWith('待核对') ? lastFlowError : '已暂停：' + lastFlowError;
-        if (countEl) countEl.textContent = '异常';
-        if (bar) bar.style.width = `${pct}%`;
+        const pending = lastFlowError.endsWith('待核对') && pendingCount>0;
+        if (countEl) countEl.textContent = pending ? '点左侧定位' : '异常';
+        if (bar) bar.style.width = pending ? (100*Math.max(0,totalCount-pendingCount)/Math.max(1,totalCount))+'%' : `${pct}%`;
       } else if (currentIndex > 0) {
         status.textContent = `完成 ${totalCount}/${totalCount}`;
         if (countEl) countEl.textContent = `${totalCount}/${totalCount}`;

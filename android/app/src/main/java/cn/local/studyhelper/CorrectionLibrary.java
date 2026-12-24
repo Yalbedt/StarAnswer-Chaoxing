@@ -6,7 +6,10 @@ import java.util.*;
 /** Answer-only transactions: credentials and account settings are never exported or rolled back. */
 public final class CorrectionLibrary {
     private static final String UNDO="answerLibraryUndo",SCHEMA="studyhelper.answer-library";
-    private static final int MAX_IMPORT=1000,MAX_BYTES=4000000;
+    static final int MAX_ANSWERS=10000,MAX_BYTES=4000000;
+    // Backups may span several imports. Validate their full contents before
+    // applying one atomic transaction. Keep the same per-file byte limit.
+    static final int MAX_IMPORT=MAX_ANSWERS;
     private final SettingsStore store;
     public CorrectionLibrary(SettingsStore store){this.store=store;}
     public static final class Result {
@@ -52,17 +55,24 @@ public final class CorrectionLibrary {
         String scope=namespace==null?"":namespace;if(scope.length()>2048||scope.contains("\r")||scope.contains("\n"))throw new Exception("缓存服务标识无效。");
         Map<String,Incoming> unique=new LinkedHashMap<>();for(Incoming item:incoming){String key=(item.correction?"correction:":"model:")+item.question.identity();Incoming previous=unique.put(key,item);if(previous!=null&&!previous.selected.equals(item.selected))throw new Exception("本次导入存在同题冲突，未写入任何答案。");}
         Result result=new Result();store.change(root->{JSONObject before=answerState(root),corrections=bucket(root,"corrections"),answers=bucket(root,"answers");long at=System.currentTimeMillis();
+            Map<String,List<String>> keysByIdentity=new HashMap<>();
+            for(Iterator<String> keys=answers.keys();keys.hasNext();) {
+                String cacheKey=keys.next();
+                int split=cacheKey.lastIndexOf(':');
+                if(split>=0)keysByIdentity.computeIfAbsent(cacheKey.substring(split+1),ignored->new ArrayList<>()).add(cacheKey);
+            }
             for(Incoming item:unique.values()){
                 String identity=item.question.identity();if(!item.correction&&corrections.optJSONObject(identity)!=null)item=new Incoming(item.question,item.question.remap(selected(corrections.getJSONObject(identity))),"model",null,false,0);
                 String key=item.correction?identity:scope+":"+identity;JSONObject target=item.correction?corrections:answers,existing=target.optJSONObject(key);boolean same=existing!=null&&sameSelected(existing,item);
                 // Equal answers still refresh explicit manual/platform provenance and review metadata.
                 if(same){result.unchanged++;target.put(key,entry(item,existing.optLong("at",at)));}
                 else{if(existing!=null)result.replaced++;target.put(key,entry(item,at));result.imported++;}
-                if(item.correction){List<String> keys=new ArrayList<>();Iterator<String> it=answers.keys();while(it.hasNext())keys.add(it.next());for(String cacheKey:keys)if(related(cacheKey,identity)){JSONObject old=answers.optJSONObject(cacheKey);if(old==null||!sameSelected(old,item)||!old.has("question")){answers.put(cacheKey,entry(item,at));result.cacheChanged++;}}
+                if(!item.correction && existing==null) keysByIdentity.computeIfAbsent(identity,ignored->new ArrayList<>()).add(key);
+                if(item.correction){for(String cacheKey:keysByIdentity.getOrDefault(identity,Collections.emptyList())){JSONObject old=answers.optJSONObject(cacheKey);if(old==null||!sameSelected(old,item)||!old.has("question")){answers.put(cacheKey,entry(item,at));result.cacheChanged++;}}
                     if(!scope.isEmpty()){String seeded=scope+":"+identity;JSONObject old=answers.optJSONObject(seeded);if(old==null||!sameSelected(old,item)||!old.has("question")){answers.put(seeded,entry(item,at));result.cacheChanged++;}}
                 }
             }
-            if(corrections.length()>5000||answers.length()>10000)throw new Exception("本机答案库已达到容量限制，未替换旧数据。请先导出并整理。");
+            if(corrections.length()>5000||answers.length()>MAX_ANSWERS)throw new Exception("本机答案库已达到容量限制，未替换旧数据。请先导出并整理。");
             syncLast(root);retainUndo(root,before);
         });return result;
     }
@@ -86,7 +96,11 @@ public final class CorrectionLibrary {
     public Result undo() throws Exception {Result result=new Result();store.change(root->{JSONObject undo=root.optJSONObject(UNDO);if(undo==null||!undo.has("before"))throw new Exception("没有可撤销的答案库操作。");if(!undo.optString("afterHash").equals(stateHash(root)))throw new Exception("答案库之后已有新变化，未覆盖新数据。请重新核对。");JSONObject before=undo.getJSONObject("before");root.put("corrections",new JSONObject(before.getJSONObject("corrections").toString())).put("answers",new JSONObject(before.getJSONObject("answers").toString()));root.remove(UNDO);syncLast(root);});return result;}
     public String exportJson() throws Exception {
         Map<String,Record> unique=new LinkedHashMap<>();for(Record record:list()){Record old=unique.get(record.identity);if(old==null||"model".equals(old.source)&&!"model".equals(record.source))unique.put(record.identity,record);}
-        JSONArray records=new JSONArray();for(Record record:unique.values())records.put(record.json());return new JSONObject().put("schema",SCHEMA).put("version",1).put("records",records).put("legacySkipped",stats().getInt("legacyCount")).toString(2);
+        JSONArray records=new JSONArray();
+        for(Record record:unique.values())records.put(record.json());
+        JSONObject file=new JSONObject().put("schema",SCHEMA).put("version",1).put("records",records).put("legacySkipped",stats().getInt("legacyCount"));
+        String json=file.toString(2);
+        return json.getBytes("UTF-8").length<=MAX_BYTES ? json : file.toString();
     }
     public Result importJson(String text,String namespace) throws Exception {
         if(text==null||text.getBytes("UTF-8").length>MAX_BYTES)throw new Exception("答案库文件过大，请使用 4 MB 以内的文件。");JSONTokener tokener=new JSONTokener(text);Object value=tokener.nextValue();if(!(value instanceof JSONObject)||tokener.nextClean()!=0)throw new Exception("答案库文件不是完整 JSON。");JSONObject root=(JSONObject)value;
